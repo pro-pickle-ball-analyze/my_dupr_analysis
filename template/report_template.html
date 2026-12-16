@@ -331,7 +331,7 @@ const hideTip = () => tip.style.display = "none";
 const matchTip = m => `<b>${esc(m.date)}</b> <span class="badge ${m.win ? "w" : "l"}">${m.win ? "勝" : "負"}</span> <span class="score">${scoreStr(m)}</span><br>
   <span style="color:var(--muted)">${esc(m.event)}</span><br>
   搭檔：${esc(m.partner?.name)}<br>對手：${m.opps.map(p => esc(p.name)).join("、")}<br>
-  評分：${fmt(m.me.pre)} → <b>${fmt(postOf(m))}</b> <span class="${cls(m.me.impact)}">(${signed(m.me.impact, 4)})</span>`;
+  評分：${fmt(m.me.pre)} → <b>${fmt(postOf(m))}</b> <span class="${cls(m.me.impact)}">(${signed(m.me.impact)})</span>`;
 
 // ---------- 評分走勢圖 ----------
 let chartState = null;
@@ -531,7 +531,7 @@ function drawMatches() {
     { key: "partner", label: "搭檔", html: r => playerHtml(r.partner), sort: r => r.partner?.name || "" },
     { key: "opps", label: "對手", html: r => r.opps.map(playerHtml).join("　"), sort: r => r.opps.map(p => p.name).join() },
     { key: "pre", label: "賽前評分", num: true, html: r => fmt(r.me.pre), sort: r => r.me.pre ?? 0 },
-    { key: "impact", label: "評分變化", num: true, html: r => `<span class="${cls(r.me.impact)}">${signed(r.me.impact, 4)}</span>`, sort: r => r.me.impact ?? 0 },
+    { key: "impact", label: "評分變化", num: true, html: r => `<span class="${cls(r.me.impact)}">${signed(r.me.impact)}</span>`, sort: r => r.me.impact ?? 0 },
     { key: "post", label: "賽後評分", num: true, html: r => `<b>${fmt(postOf(r))}</b>`, sort: r => postOf(r) ?? 0 },
   ], rows, "date", -1);
 }
@@ -635,7 +635,7 @@ const lvMatchCols = [
   { key: "partner", label: "搭檔", html: r => playerHtml(r.partner), sort: r => r.partner?.name || "" },
   { key: "opps", label: "對手", html: r => r.opps.map(p => `${esc(p.name)}<span class="rt">${fmt(oppRating(p), 2)}${p.pre == null ? "*" : ""}</span>`).join("　"), sort: r => r.opps.map(p => p.name).join() },
   { key: "oppAvg", label: "對手平均", num: true, html: r => `<b>${fmt(r.oppAvg, 2)}</b>` },
-  { key: "impact", label: "評分變化", num: true, html: r => `<span class="${cls(r.me.impact)}">${signed(r.me.impact, 4)}</span>`, sort: r => r.me.impact ?? 0 },
+  { key: "impact", label: "評分變化", num: true, html: r => `<span class="${cls(r.me.impact)}">${signed(r.me.impact)}</span>`, sort: r => r.me.impact ?? 0 },
 ];
 const detailGroups = [...lvData.map(l => ({ title: `對手平均 ${l.label}`, c: l.c, rows: l.rows }))];
 if (othersAbove.length) detailGroups.push({ title: "對手平均 3.51 以上（參考）", c: "#a855f7", rows: othersAbove });
