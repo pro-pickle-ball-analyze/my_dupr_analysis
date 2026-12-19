@@ -297,7 +297,7 @@ for (let i = M.length - 1; i >= 0; i--) { if (curType === null) curType = M[i].w
 
 const kpis = [
   ["Current Doubles Rating", fmt(curR), `Start ${fmt(startR)}`],
-  ["Rating Change from the Beginning", `<span class="${cls(curR - startR)}">${signed(curR - startR)}</span>`, `Peak ${fmt(peak)}`],
+  ["All-Time Rating Change", `<span class="${cls(curR - startR)}">${signed(curR - startR)}</span>`, `Peak ${fmt(peak)}`],
   ["Total Matches", M.length, `${new Set(M.map(m => m.date)).size} Match Days`],
   ["Wins / Losses", `<span class="pos">${wins}</span> / <span class="neg">${losses}</span>`, `Win Rate ${pct(wins, M.length).toFixed(1)}%`],
   ["Points For / Against", `${pf} / ${pa}`, `Point Diff ${pf - pa > 0 ? "+" : ""}${pf - pa}`],
