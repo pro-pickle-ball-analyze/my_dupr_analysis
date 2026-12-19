@@ -296,15 +296,15 @@ let bestW = 0, curStreak = 0, curType = null;
 for (let i = M.length - 1; i >= 0; i--) { if (curType === null) curType = M[i].win; if (M[i].win !== curType) break; curStreak++; }
 
 const kpis = [
-  ["Current Doubles Rating", fmt(curR), `Start ${fmt(startR)}`],
-  ["All-Time Rating Change", `<span class="${cls(curR - startR)}">${signed(curR - startR)}</span>`, `Peak ${fmt(peak)}`],
-  ["Total Matches", M.length, `${new Set(M.map(m => m.date)).size} Match Days`],
-  ["Wins / Losses", `<span class="pos">${wins}</span> / <span class="neg">${losses}</span>`, `Win Rate ${pct(wins, M.length).toFixed(1)}%`],
-  ["Points For / Against", `${pf} / ${pa}`, `Point Diff ${pf - pa > 0 ? "+" : ""}${pf - pa}`],
-  ["Current Streak", `<span class="${curType ? "pos" : "neg"}">${curStreak} ${curType ? "W" : "L"}</span>`, `Best Win Streak ${bestW}`],
+  ["Current Doubles Rating", fmt(curR)],
+  ["All-Time Rating Change", `<span class="${cls(curR - startR)}">${signed(curR - startR)}</span>`],
+  ["Total Matches", M.length],
+  ["Wins / Losses", `<span class="pos">${wins}</span> / <span class="neg">${losses}</span>`],
+  ["Points For / Against", `${pf} / ${pa}`],
+  ["Best Win Streak", `<span class="pos">${bestW} W</span>`],
 ];
-document.getElementById("kpis").innerHTML = kpis.map(([l, v, n]) =>
-  `<div class="kpi"><div class="label">${l}</div><div class="value">${v}</div><div class="note">${n}</div></div>`).join("");
+document.getElementById("kpis").innerHTML = kpis.map(([l, v]) =>
+  `<div class="kpi"><div class="label">${l}</div><div class="value">${v}</div></div>`).join("");
 
 // ---------- Tooltip ----------
 const tip = document.getElementById("tip");
