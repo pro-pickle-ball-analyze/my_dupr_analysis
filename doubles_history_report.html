@@ -65,6 +65,20 @@
        border-radius: 8px; padding: 8px 10px; font-size: 13px; display: none; z-index: 10; max-width: min(320px, calc(100vw - 16px)); }
   .score { font-variant-numeric: tabular-nums; font-weight: 600; }
   .event { max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
+  @media (min-width: 721px) {
+    #tblMatch { table-layout: fixed; min-width: 1202px; }
+    #tblMatch td { overflow: hidden; text-overflow: ellipsis; }
+    #tblMatch th[data-k="no"] { width: 44px; }
+    #tblMatch th[data-k="date"] { width: 104px; }
+    #tblMatch th[data-k="event"] { width: 250px; }
+    #tblMatch th[data-k="win"] { width: 68px; }
+    #tblMatch th[data-k="score"] { width: 74px; }
+    #tblMatch th[data-k="partner"] { width: 128px; }
+    #tblMatch th[data-k="opps"] { width: 248px; }
+    #tblMatch th[data-k="pre"] { width: 96px; }
+    #tblMatch th[data-k="impact"] { width: 88px; }
+    #tblMatch th[data-k="post"] { width: 102px; }
+  }
   footer { color: var(--muted); font-size: 12px; text-align: center; margin-top: 30px; }
   /* Tabs */
   .tabs { display: flex; gap: 4px; margin-top: 20px; border-bottom: 1px solid var(--border);
