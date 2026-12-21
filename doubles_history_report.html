@@ -301,7 +301,7 @@ const ptsFor = m => m.games.reduce((s, g) => s + g[0], 0);
 const ptsAgainst = m => m.games.reduce((s, g) => s + g[1], 0);
 const scoreStr = m => m.games.map(g => `${g[0]}-${g[1]}`).join(", ") || "—";
 const eventName = s => s === "(未命名)" ? "(Untitled)" : s;
-const playerHtml = p => p ? `${esc(p.name)}<span class="rt">${fmt(p.pre, 2)}</span>` : "—";
+const playerHtml = p => p ? `${esc(p.name)}<span class="rt">${p.pre == null ? "NR" : fmt(p.pre, 2)}</span>` : "—";
 const winBar = (w, n) => `${pct(w, n).toFixed(0)}%<span class="bar" style="width:${pct(w, n) * 0.5}px"></span>`;
 
 // ---------- Title / KPIs ----------
