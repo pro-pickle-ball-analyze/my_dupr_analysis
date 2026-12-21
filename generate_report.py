@@ -27,10 +27,17 @@ KEY_FILE = ROOT / ".alias_key"
 ALIAS_PREFIX = "P-"
 ALIAS_LEN = 6  # 十六進位字元數；6 碼 = 1600 萬種組合，數百人內碰撞機率極低
 
-# 手動更正賽事名稱（matchId -> 正確名稱）；DUPR 原始資料缺少名稱時使用
+# 手動更正賽事名稱（matchId -> 正確名稱）；DUPR 原始資料缺少名稱或需合併時使用
 EVENT_OVERRIDES = {
     4536810993: "西松DUPR",  # 2026-05-09 Taipei Wolf，原為 (未命名)
     6464234287: "西松DUPR",  # 2026-05-09 Taipei Wolf，原為 (未命名)
+    7210279100: "Taipei Pickleball Association TPEPA 台北市匹克球協會",  # 2026-10-25，原為 Shipai Round Robin
+    8142248986: "Taipei Pickleball Association TPEPA 台北市匹克球協會",  # 2026-10-25，原為 Shipai Round Robin
+    5193648945: "Taipei Pickleball Association TPEPA 台北市匹克球協會",  # 2026-10-25，原為 Shipai Round Robin
+    5590321766: "Taipei Pickleball Association TPEPA 台北市匹克球協會",  # 2026-10-25，原為 Taipei Traveling Picklers
+    5568144888: "Taipei Pickleball Association TPEPA 台北市匹克球協會",  # 2026-10-25，原為 Taipei Traveling Picklers
+    5138421504: "Taipei Pickleball Association TPEPA 台北市匹克球協會",  # 2026-10-25，原為 Taipei Traveling Picklers
+    6258263529: "Taipei Pickleball Association TPEPA 台北市匹克球協會",  # 2026-10-25，原為 Taipei Traveling Picklers
 }
 
 
