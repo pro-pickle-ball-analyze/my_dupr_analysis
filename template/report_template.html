@@ -652,8 +652,7 @@ if (othersAbove.length) levelRows.push({ name: `${(maxLv + 0.01).toFixed(2)}+ (R
 if (othersBelow.length) levelRows.push({ name: `Below ${minLv.toFixed(2)} (Ref)`, order: 0, ...levelStats(othersBelow) });
 renderTable(document.getElementById("tblLevel"), [
   { key: "order", label: "Opponent Avg Tier", html: r => esc(r.name) },
-  ...baseCols,
-  { key: "pf", label: "PF", num: true }, { key: "pa", label: "PA", num: true },
+  ...baseCols.filter(c => c.key !== "delta"),
   { key: "oppAvg", label: "Actual Opp Avg", num: true, html: r => fmt(r.oppAvg, 2), sort: r => r.oppAvg ?? 0 },
   { key: "myAvg", label: "My Avg Rating", num: true, html: r => fmt(r.myAvg, 2), sort: r => r.myAvg ?? 0 },
 ], levelRows, "order", 1);
