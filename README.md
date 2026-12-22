@@ -7,3 +7,15 @@ dupr-analysis
 
 - 密鑰：環境變數 `DUPR_ALIAS_KEY`，沒有的話讀 `.alias_key`；兩者都沒有時會自動產生 `.alias_key`（已加入 `.gitignore`，請自行備份）。
 - 查回真名：`python reveal_alias.py`（全部列出）、`python reveal_alias.py P-6C6986`（查指定代號）、`python reveal_alias.py --csv alias_map.csv`（匯出 CSV）。
+
+
+## Issue 自動開發（`agent` label）
+
+由 repo 擁有者開 issue 並貼上 `agent` label 後，`.github/workflows/issue-to-pr.yml` 會讓 Claude 讀 issue、修改程式、執行檢查並開 PR，再指定擁有者 review。PR 不會自動合併。
+
+首次設定：
+
+1. 在自己的電腦執行 `claude setup-token`，將產生的 token 存為 repo secret `CLAUDE_CODE_OAUTH_TOKEN`（Settings → Secrets and variables → Actions）。
+2. 在 Settings → Actions → General → Workflow permissions 勾選「Allow GitHub Actions to create and approve pull requests」。
+
+要重跑或請 Claude 繼續修改：把補充需求寫進 issue 內文，再移除並重新貼上 `agent` label。若 PR 尚未合併，會接續同一個 PR。

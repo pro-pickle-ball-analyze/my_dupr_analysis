@@ -8,3 +8,6 @@ alias_map*.csv
 # Gemini CLI 本地設定與快取
 .gemini/
 
+
+# Python 快取
+__pycache__/
