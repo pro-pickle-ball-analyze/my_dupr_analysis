@@ -1,0 +1,146 @@
+name: Visual check (Claude)
+
+# 用瀏覽器開啟 PR 版本的報表，由獨立的 Claude agent 對照 issue 需求檢查畫面，並把結果留言在 PR。
+# 由 issue-to-pr.yml 在開 PR 後呼叫，也可在 Actions 頁面輸入 PR 編號手動執行。
+on:
+  workflow_call:
+    inputs:
+      pr_number:
+        type: string
+        required: true
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN:
+        required: true
+    outputs:
+      verdict:
+        description: pass、fail，或空字串（檢查未完成）
+        value: ${{ jobs.visual-check.outputs.verdict }}
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: PR 編號
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: write
+
+jobs:
+  visual-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      verdict: ${{ steps.report.outputs.verdict }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      PR_NUMBER: ${{ inputs.pr_number }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      BROWSER_CHANNEL: chrome
+
+    steps:
+      # 工具腳本取自 workflow 所在的版本，PR 的檔案只當作受檢資料
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Collect PR context
+        run: |
+          mkdir -p visual
+          gh pr view "$PR_NUMBER" --json title,body,baseRefName,isCrossRepository,closingIssuesReferences > visual/pr.json
+          if [ "$(jq -r .isCrossRepository visual/pr.json)" = "true" ]; then
+            echo "::error::不檢查來自 fork 的 PR"
+            exit 1
+          fi
+          for n in $(jq -r '.closingIssuesReferences[].number' visual/pr.json); do
+            gh issue view "$n" --json number,title,body > "visual/issue-$n.json"
+          done
+          git fetch origin "refs/pull/$PR_NUMBER/head"
+          HEAD_SHA=$(git rev-parse FETCH_HEAD)
+          BASE_SHA=$(git merge-base "origin/$(jq -r .baseRefName visual/pr.json)" "$HEAD_SHA")
+          git diff "$BASE_SHA" "$HEAD_SHA" > visual/changes.diff
+          git show "$BASE_SHA:doubles_history_report.html" > visual/before.html
+          git show "$HEAD_SHA:doubles_history_report.html" > visual/after.html
+          echo "HEAD_SHA=$HEAD_SHA" >> "$GITHUB_ENV"
+
+      - name: Take screenshots
+        run: |
+          # runner 沒有中文字型，不裝的話截圖會變成方框
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fonts-noto-cjk
+          npm install --silent --no-save --prefix "$RUNNER_TEMP/pw" playwright@1
+          echo "NODE_PATH=$RUNNER_TEMP/pw/node_modules" >> "$GITHUB_ENV"
+          export NODE_PATH="$RUNNER_TEMP/pw/node_modules"
+          node .github/scripts/screenshot_report.js visual/before.html visual/before
+          node .github/scripts/screenshot_report.js visual/after.html visual/after
+
+      - name: Upload screenshots
+        id: upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-check-pr-${{ inputs.pr_number }}
+          path: |
+            visual/before/
+            visual/after/
+          retention-days: 14
+          overwrite: true
+
+      - name: Run Claude to review screenshots
+        id: claude
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          claude_args: >-
+            --max-turns 50
+            --permission-mode acceptEdits
+            --allowedTools "Read,Write,Glob,Grep,Bash(node:*),Bash(jq:*)"
+            --json-schema '{"type":"object","properties":{"verdict":{"type":"string","enum":["pass","fail"]},"report":{"type":"string"}},"required":["verdict","report"],"additionalProperties":false}'
+          prompt: |
+            你是負責瀏覽器畫面驗證的 reviewer。程式是另一個 agent 寫的，請獨立判斷，不要因為 PR 說明寫了「已驗證」就採信。
+            你只負責檢查，不要修改 visual/ 以外的檔案。
+
+            資料都在 visual/ 資料夾：
+            - issue-*.json：原始需求（可能沒有）；pr.json：PR 說明，包含作者提醒要確認的事項
+            - changes.diff：程式差異
+            - before/、after/：修改前後的截圖（desktop 為 1300px、mobile 為 390px，每個頁籤一張）
+            - before/results.json、after/results.json：JS 錯誤、整頁溢出與各表格的欄位和溢出量（overflowPx）
+            - before.html、after.html：修改前後的報表
+
+            請檢查：
+            1. 用 Read 實際看過 after/ 的每一張截圖，並與 before/ 對照。
+            2. issue 要求的改動是否真的出現在畫面上，PR 說明提醒的事項是否成立。
+            3. 有沒有改到 issue 沒有要求的地方，尤其是共用設定造成的連帶影響。
+            4. 有沒有新的 JS 錯誤、文字截斷、重疊、跑版，或表格溢出變嚴重導致原本看得到的內容看不到。
+            5. 若改動需要互動或放大才看得到（例如展開、篩選、換頁、左右捲動），請自己寫 Playwright 腳本存在 visual/ 下並用 node 執行
+               （可直接 require("playwright")，用 chromium.launch({ channel: "chrome" }) 啟動），再看截圖。
+
+            判定：需求已達成且沒有因這次修改變差的地方為 pass，否則為 fail。修改前就存在的問題不算 fail，可簡短提及。
+            report 用繁體中文 Markdown 簡短寫出：檢查了什麼、發現的問題（位置、修改前後的差異、建議怎麼修）。只寫你實際看到的，沒檢查到的要說明。
+
+      - name: Comment result on PR
+        id: report
+        if: always()
+        env:
+          OUTPUT: ${{ steps.claude.outputs.structured_output }}
+          ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
+        run: |
+          VERDICT=$(jq -r '.verdict // empty' <<< "${OUTPUT:-null}")
+          REPORT=$(jq -r '.report // empty' <<< "${OUTPUT:-null}")
+          case "$VERDICT" in
+            pass) TITLE="✅ 瀏覽器驗證通過" ;;
+            fail) TITLE="⚠️ 瀏覽器驗證發現問題" ;;
+            *) TITLE="❌ 瀏覽器驗證未完成，請自行確認畫面" ;;
+          esac
+          echo "verdict=$VERDICT" >> "$GITHUB_OUTPUT"
+          LINKS="[查看執行紀錄]($RUN_URL)"
+          if [ -n "$ARTIFACT_URL" ]; then LINKS="[下載修改前後截圖]($ARTIFACT_URL)　$LINKS"; fi
+          gh pr comment "$PR_NUMBER" --body "## $TITLE
+
+          $REPORT
+
+          ---
+          由獨立的 Claude agent 檢查 commit ${HEAD_SHA:-（未取得）}。$LINKS"
