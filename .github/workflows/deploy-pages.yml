@@ -4,7 +4,8 @@ on:
   push:
     branches: [main]
     paths:
-      - doubles_history_report.html
+      - site/**
+      - template/report_template.html
       - .github/workflows/deploy-pages.yml
   workflow_dispatch:
 
@@ -26,8 +27,12 @@ jobs:
 
       - name: Prepare site
         run: |
-          mkdir -p _site
-          cp doubles_history_report.html _site/index.html
+          mkdir -p _site/data
+          cp template/report_template.html _site/index.html
+          if compgen -G "site/data/*.enc" > /dev/null; then
+            cp site/data/*.enc _site/data/
+          fi
+          touch _site/.nojekyll
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
