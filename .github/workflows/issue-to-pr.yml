@@ -31,6 +31,9 @@ jobs:
       github.event.issue.user.login == github.repository_owner
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      pr_url: ${{ steps.pr.outputs.pr_url }}
+      pr_number: ${{ steps.pr.outputs.pr_number }}
 
     steps:
       - name: Check required secret
@@ -97,7 +100,8 @@ jobs:
             5. 不要執行 git commit、git push 或建立 PR，後續步驟會處理。不要留下暫存檔。
             6. 若需求不清楚到無法合理實作，就不要修改檔案，並說明需要補充什麼。
 
-            最後的回覆會直接放進 PR 說明給 reviewer 看，請用繁體中文簡短寫出：改了什麼、如何驗證、reviewer 需要特別留意的地方。
+            最後的回覆會直接放進 PR 說明給 reviewer 看，請用繁體中文簡短寫出：改了什麼、如何驗證、需要特別留意的地方。
+            你沒有瀏覽器；開 PR 後會有另一個 agent 用瀏覽器驗證畫面，請具體寫出它該檢查哪些頁籤、表格或互動，不要請 reviewer 自己開瀏覽器確認。
 
       - name: Run sanity checks & tests
         run: |
@@ -113,6 +117,7 @@ jobs:
           '
 
       - name: Commit, push, and open PR
+        id: pr
         env:
           ISSUE_TITLE: ${{ github.event.issue.title }}
           EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
@@ -154,10 +159,8 @@ jobs:
             fi
           fi
 
-          # 指定擁有者為 reviewer，讓 GitHub 發出 review 通知；失敗時仍有下方留言的 @mention
-          gh api -X POST "repos/${GH_REPO}/pulls/${PR_URL##*/}/requested_reviewers" \
-            -f "reviewers[]=$OWNER" --silent || echo "::warning::無法指定 reviewer"
-          gh issue comment "$ISSUE_NUMBER" --body "✅ @$OWNER PR 已就緒，請 review：${PR_URL}"
+          echo "pr_url=$PR_URL" >> "$GITHUB_OUTPUT"
+          echo "pr_number=${PR_URL##*/}" >> "$GITHUB_OUTPUT"
 
       - name: Notify issue on failure
         if: failure() || cancelled()
@@ -166,3 +169,33 @@ jobs:
             --body "❌ @$OWNER 自動處理失敗，請檢查執行紀錄：$RUN_URL
 
           修正後，移除再重新貼上 \`agent\` label 即可重試。"
+
+  visual-check:
+    needs: solve-issue
+    if: needs.solve-issue.outputs.pr_number != ''
+    uses: ./.github/workflows/visual-check.yml
+    with:
+      pr_number: ${{ needs.solve-issue.outputs.pr_number }}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+  # 瀏覽器驗證結束後才通知擁有者 review；驗證沒通過或沒跑完也會通知
+  request-review:
+    needs: [solve-issue, visual-check]
+    if: ${{ !cancelled() && needs.solve-issue.outputs.pr_number != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Request review and notify owner
+        env:
+          PR_URL: ${{ needs.solve-issue.outputs.pr_url }}
+          PR_NUMBER: ${{ needs.solve-issue.outputs.pr_number }}
+          VERDICT: ${{ needs.visual-check.outputs.verdict }}
+        run: |
+          gh api -X POST "repos/${GH_REPO}/pulls/${PR_NUMBER}/requested_reviewers" \
+            -f "reviewers[]=$OWNER" --silent || echo "::warning::無法指定 reviewer"
+          case "$VERDICT" in
+            pass) MSG="✅ @$OWNER PR 已就緒，瀏覽器驗證通過，請 review：$PR_URL" ;;
+            fail) MSG="⚠️ @$OWNER PR 已建立，但瀏覽器驗證發現問題，詳見 PR 留言：$PR_URL" ;;
+            *) MSG="❌ @$OWNER PR 已建立，但瀏覽器驗證沒有完成，請自行確認畫面：$PR_URL" ;;
+          esac
+          gh issue comment "$ISSUE_NUMBER" --body "$MSG"
