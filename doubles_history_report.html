@@ -513,7 +513,7 @@ const baseCols = [
   { key: "w", label: "W", num: true, html: r => `<span class="pos">${r.w}</span>` },
   { key: "l", label: "L", num: true, html: r => `<span class="neg">${r.l}</span>` },
   { key: "rate", label: "Win Rate", num: true, html: r => winBar(r.w, r.n) },
-  { key: "diff", label: "Pt Diff", num: true, html: r => `<span class="${cls(r.diff)}">${r.diff > 0 ? "+" : ""}${r.diff}</span>` },
+  { key: "diff", label: "Point Differential", num: true, html: r => `<span class="${cls(r.diff)}">${r.diff > 0 ? "+" : ""}${r.diff}</span>` },
   { key: "delta", label: "Rating Δ", num: true, html: r => `<span class="${cls(r.delta)}">${signed(r.delta)}</span>` },
 ];
 
