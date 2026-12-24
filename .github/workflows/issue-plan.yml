@@ -1,0 +1,119 @@
+name: Issue plan (Claude)
+
+# 大功能先討論再實作：貼上 `agent-plan` label 後，Claude 只讀程式碼並在 issue 留言提出計畫與問題；
+# 擁有者在留言中寫 @claude 回覆，就會依完整討論更新計畫。確認後貼上 `agent` label 才開始實作（issue-to-pr.yml）。
+on:
+  issues:
+    types: [labeled]
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  plan:
+    # 只處理擁有者建立的 issue，且只有擁有者的 label 與留言能觸發；PR 留言不處理
+    if: >-
+      github.actor == github.repository_owner &&
+      github.event.issue.user.login == github.repository_owner &&
+      (
+        (github.event_name == 'issues' && github.event.label.name == 'agent-plan') ||
+        (
+          github.event_name == 'issue_comment' &&
+          !github.event.issue.pull_request &&
+          github.event.issue.state == 'open' &&
+          contains(github.event.issue.labels.*.name, 'agent-plan') &&
+          contains(github.event.comment.body, '@claude')
+        )
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # 放在 job 層級，避免不符條件的留言把排隊中的執行擠掉
+    concurrency:
+      group: issue-plan-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      ISSUE_NUMBER: ${{ github.event.issue.number }}
+      OWNER: ${{ github.repository_owner }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+    steps:
+      - name: Acknowledge
+        env:
+          COMMENT_ID: ${{ github.event.comment.id }}
+        run: |
+          # 以 👀 表示已收到
+          TARGET="issues/$ISSUE_NUMBER"
+          if [ -n "$COMMENT_ID" ]; then TARGET="issues/comments/$COMMENT_ID"; fi
+          gh api -X POST "repos/$GH_REPO/$TARGET/reactions" -f content=eyes --silent || true
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Collect discussion
+        run: |
+          mkdir -p .agent
+          .github/scripts/issue_discussion.sh "$ISSUE_NUMBER" > .agent/discussion.md
+
+      - name: Run Claude to plan
+        id: claude
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          claude_args: >-
+            --max-turns 60
+            --permission-mode default
+            --allowedTools "Read,Glob,Grep,Bash(git log:*),Bash(git show:*),Bash(git diff:*)"
+            --disallowedTools "Edit,Write,NotebookEdit"
+          prompt: |
+            你正在和 repo 擁有者討論 Issue #${{ github.event.issue.number }} 的做法。現在是規劃階段：只讀程式碼、不要修改任何檔案。
+
+            完整的 issue 與討論串在 .agent/discussion.md，先讀完它，再讀 README.md、skills/ 與相關程式碼。
+
+            - 若討論中還沒有計畫，請提出第一版計畫。
+            - 若已有計畫，請先回答擁有者最新留言中的問題，再依其決定更新計畫。已經決定的事不要重複問。
+
+            注意：
+            - 報表的樣式與前端邏輯在 template/report_template.html，資料處理在 generate_report.py；
+              改完模板會用 `python generate_report.py --rebuild-templates` 套用到 site/ 下的展示頁與所有球員頁。
+            - 原始比賽 JSON 不在 repo 中，實作時無法重新處理原始資料。若需求用到 site/ 頁面中沒有內嵌的資料，請明確指出，
+              並說明哪些步驟需要擁有者在本機執行。
+            - 此 repo 與 issue 都是公開的：不要在回覆中寫出球員真名、球員專屬頁的網址或任何密鑰。
+            - 留意共用設定的連帶影響，例如多張表格共用的欄位定義。
+            - 若功能太大、不適合放進一個 PR，請建議如何拆成幾個可以各自驗收的 issue。
+
+            最後的回覆會直接成為 issue 留言，後續實作的 agent 也會依它寫程式，所以每次都要寫出完整的最新計畫，而不是只寫差異。
+            用繁體中文、簡潔的 Markdown，依序寫：
+            1. 對最新留言的回覆（第一版可省略）
+            2. **計畫**：使用者會看到什麼、要改哪些檔案、不會改什麼
+            3. **驗收方式**：在哪個頁籤、哪個元件應該看到什麼
+            4. **需要你決定的問題**：編號列出，每題附上選項與你的建議；沒有就寫「沒有，可以開始實作」
+
+      - name: Post plan
+        env:
+          EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
+        run: |
+          PLAN=$(jq -r '[.[] | select(.type == "result")] | last | .result // empty' "$EXECUTION_FILE")
+          if [ -z "$PLAN" ]; then
+            echo "::error::Claude 沒有產生計畫"
+            exit 1
+          fi
+          gh issue comment "$ISSUE_NUMBER" --body "$PLAN
+
+          ---
+          @$OWNER 要討論或修改，請留言並寫上 \`@claude\`；確認後貼上 \`agent\` label 就會開始實作。[查看執行紀錄]($RUN_URL)"
+
+      - name: Notify issue on failure
+        if: failure() || cancelled()
+        run: |
+          gh issue comment "$ISSUE_NUMBER" \
+            --body "❌ @$OWNER 規劃失敗，請檢查執行紀錄：$RUN_URL
+
+          修正後，留言並寫上 \`@claude\` 即可重試。"

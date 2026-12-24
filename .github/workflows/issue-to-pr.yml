@@ -30,7 +30,7 @@ jobs:
       github.actor == github.repository_owner &&
       github.event.issue.user.login == github.repository_owner
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     outputs:
       pr_url: ${{ steps.pr.outputs.pr_url }}
       pr_number: ${{ steps.pr.outputs.pr_number }}
@@ -71,6 +71,14 @@ jobs:
           fi
           echo "PR_URL=$PR_URL" >> "$GITHUB_ENV"
 
+      - name: Collect discussion
+        run: |
+          # 不納入 commit
+          echo "/.agent/" >> .git/info/exclude
+          mkdir -p .agent
+          git show origin/main:.github/scripts/issue_discussion.sh > "$RUNNER_TEMP/issue_discussion.sh"
+          bash "$RUNNER_TEMP/issue_discussion.sh" "$ISSUE_NUMBER" > .agent/discussion.md
+
       - name: Run Claude to implement issue
         id: claude
         uses: anthropics/claude-code-action@v1
@@ -78,25 +86,24 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
           claude_args: >-
-            --max-turns 80
+            --max-turns 150
             --permission-mode acceptEdits
             --allowedTools "Read,Edit,Write,Glob,Grep,Bash(python:*),Bash(node:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*)"
           prompt: |
             你正在處理此 GitHub repository 的 Issue #${{ github.event.issue.number }}。
 
-            Issue 標題：
-            ${{ github.event.issue.title }}
-
-            Issue 內容：
-            ${{ github.event.issue.body }}
+            完整的 issue 與討論串在 .agent/discussion.md，請先讀完。
+            若其中有實作計畫，請依最新版計畫實作；擁有者在計畫之後的留言優先於計畫。
+            若有擁有者沒回答的問題，採用計畫中的建議，並在最後的回覆說明你採用了什麼。
 
             請依以下步驟執行：
             1. 先閱讀 README.md、skills/ 與相關程式碼，理解現有實作與慣例。
-            2. 依據 issue 需求修改檔案。保持變更聚焦，不要修改無關檔案或 .github/workflows/，也不要寫入任何密鑰或球員真名。
+            2. 依據 issue 與討論結果修改檔案。保持變更聚焦，不要修改無關檔案或 .github/workflows/，也不要寫入任何密鑰或球員真名。
             3. 注意：原始比賽 JSON 不在 repo 中，無法直接從原始 JSON 重新建置。
                需要改報表樣式或前端邏輯時，請修改 `template/report_template.html`（若需調整資料處理請同步改 `generate_report.py`），
                並執行 `python generate_report.py --rebuild-templates` 將最新模板同步套用到根目錄展示頁 `site/index.html` 與所有 `site/*/index.html`。
             4. 自行檢查結果，例如 `python -m py_compile *.py`、`python -m unittest discover -v`，以及 HTML 內嵌 JS 的語法。
+               每次 Bash 只執行一個指令；用 && 或 ; 串接的複合指令會因權限被拒絕。
             5. 不要執行 git commit、git push 或建立 PR，後續步驟會處理。不要留下暫存檔。
             6. 若需求不清楚到無法合理實作，就不要修改檔案，並說明需要補充什麼。
 

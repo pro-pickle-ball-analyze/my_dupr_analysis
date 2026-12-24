@@ -36,6 +36,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
+      OWNER: ${{ github.repository_owner }}
       PR_NUMBER: ${{ inputs.pr_number }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       BROWSER_CHANNEL: chrome
@@ -56,7 +57,7 @@ jobs:
             exit 1
           fi
           for n in $(jq -r '.closingIssuesReferences[].number' visual/pr.json); do
-            gh issue view "$n" --json number,title,body > "visual/issue-$n.json"
+            .github/scripts/issue_discussion.sh "$n" > "visual/issue-$n.md"
           done
           git fetch origin "refs/pull/$PR_NUMBER/head"
           HEAD_SHA=$(git rev-parse FETCH_HEAD)
@@ -108,7 +109,7 @@ jobs:
             你只負責檢查，不要修改 visual/ 以外的檔案。
 
             資料都在 visual/ 資料夾：
-            - issue-*.json：原始需求（可能沒有）；pr.json：PR 說明，包含作者提醒要確認的事項
+            - issue-*.md：原始需求與討論串，含最後定案的計畫與驗收方式（可能沒有）；pr.json：PR 說明，包含作者提醒要確認的事項
             - changes.diff：程式差異
             - before/、after/：修改前後的截圖（desktop 為 1300px、mobile 為 390px，每個頁籤一張）
             - before/results.json、after/results.json：JS 錯誤、整頁溢出與各表格的欄位和溢出量（overflowPx）
@@ -116,8 +117,8 @@ jobs:
 
             請檢查：
             1. 用 Read 實際看過 after/ 的每一張截圖，並與 before/ 對照。
-            2. issue 要求的改動是否真的出現在畫面上，PR 說明提醒的事項是否成立。
-            3. 有沒有改到 issue 沒有要求的地方，尤其是共用設定造成的連帶影響。
+            2. issue 與定案計畫要求的改動是否真的出現在畫面上，PR 說明提醒的事項是否成立。
+            3. 有沒有改到 issue 與定案計畫沒有要求的地方，尤其是共用設定造成的連帶影響。
             4. 有沒有新的 JS 錯誤、文字截斷、重疊、跑版，或表格溢出變嚴重導致原本看得到的內容看不到。
             5. 若改動需要互動或放大才看得到（例如展開、篩選、換頁、左右捲動），請自己寫 Playwright 腳本存在 visual/ 下並用 node 執行
                （可直接 require("playwright")，用 chromium.launch({ channel: "chrome" }) 啟動），再看截圖。
