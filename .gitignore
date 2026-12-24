@@ -1,13 +1,17 @@
-# 敏感資訊：帳密、登入 Cookie、瀏覽器設定檔
+# 敏感資訊：帳密、登入 Cookie、瀏覽器設定檔、原始比賽 JSON
 *.json
+my_match_history/
 
 # 去識別化密鑰與代號對照表（外洩即可還原真名）
 .alias_key
 alias_map*.csv
 
+# 舊版單頁報表
+doubles_history_report.html
+
 # Gemini CLI 本地設定與快取
 .gemini/
 
-
 # Python 快取
 __pycache__/
+*.pyc
