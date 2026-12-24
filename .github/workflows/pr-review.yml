@@ -83,6 +83,7 @@ jobs:
           git diff "$BASE_SHA" "$HEAD_SHA" -- . ':!site/**/*.html' ':!site/index.html' ':!doubles_history_report.html' > review/changes-code.diff
 
           {
+            unset GH_TOKEN
             echo "=== py_compile ==="
             python -m py_compile *.py && echo "EXIT: 0" || echo "EXIT: $?"
             echo ""
@@ -127,7 +128,7 @@ jobs:
           github_token: ${{ github.token }}
           claude_args: >-
             --max-turns 40
-            --allowedTools "Read,Glob,Grep,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(python:*),Bash(node:*),Bash(jq:*)"
+            --allowedTools "Read,Glob,Grep,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(jq:*)"
             --json-schema '{"type":"object","properties":{"verdict":{"type":"string","enum":["pass","warn","fail"]},"report":{"type":"string"}},"required":["verdict","report"],"additionalProperties":false}'
           prompt: |
             你是負責 Code Review 的獨立資深工程師。請嚴謹審查這個 PR 的所有變更，不要修改任何檔案。

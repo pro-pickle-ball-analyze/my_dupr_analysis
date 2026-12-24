@@ -55,6 +55,8 @@ jobs:
   # 上線後檢查：GitHub Pages 部署完成後，實際以無頭瀏覽器開啟線上網址截圖，並交由 Claude 驗證
   verify-live:
     needs: deploy
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -74,7 +76,7 @@ jobs:
 
           HTTP_CODE="000"
           for i in $(seq 1 12); do
-            HTTP_CODE=$(curl -sS -L -o live-check/live.html -w "%{http_code}" "$URL" || echo "000")
+            HTTP_CODE=$(curl -sS -L -H "Cache-Control: no-cache" -o live-check/live.html -w "%{http_code}" "$URL" || echo "000")
             if [ "$HTTP_CODE" = "200" ] && [ -s live-check/live.html ]; then
               break
             fi
@@ -82,6 +84,7 @@ jobs:
             sleep 5
           done
 
+          CHECK_FAILED=0
           {
             echo "URL: $URL"
             echo "HTTP Status: $HTTP_CODE"
@@ -89,22 +92,33 @@ jobs:
             if [ "$HTTP_CODE" != "200" ]; then
               echo "ERROR: Live site did not return HTTP 200"
             fi
-            node -e '
-              const fs = require("fs");
-              const html = fs.readFileSync("live-check/live.html", "utf8");
-              const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
-              if (!scripts.length) throw new Error("No inline <script> found");
-              scripts.forEach(s => new Function(s[1]));
-              const hasDemo = html.includes("\"demo\": true") || html.includes("\"demo\":true");
-              const hasDuprId = html.includes("\"duprId\"");
-              console.log("Inline JS syntax: OK");
-              console.log("Demo flag present:", hasDemo);
-              console.log("Contains duprId key:", hasDuprId);
-            ' 2>&1 || true
           } > live-check/http-check.txt
 
-          cat live-check/http-check.txt
           if [ "$HTTP_CODE" != "200" ]; then
+            cat live-check/http-check.txt
+            exit 1
+          fi
+
+          node -e '
+            const fs = require("fs");
+            const html = fs.readFileSync("live-check/live.html", "utf8");
+            const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+            if (!scripts.length) throw new Error("No inline <script> found");
+            scripts.forEach(s => new Function(s[1]));
+            const hasDemo = html.includes("\"demo\": true") || html.includes("\"demo\":true");
+            const hasDuprId = html.includes("\"duprId\"");
+            const hasPlayerId = html.includes("\"playerId\"");
+            console.log("Inline JS syntax: OK");
+            console.log("Demo flag present:", hasDemo);
+            console.log("Contains duprId key:", hasDuprId);
+            console.log("Contains playerId key:", hasPlayerId);
+            if (!hasDemo) throw new Error("Root page is missing demo:true flag");
+            if (hasDuprId) throw new Error("Privacy violation: live HTML contains duprId");
+            if (hasPlayerId) throw new Error("Privacy violation: live HTML contains playerId");
+          ' >> live-check/http-check.txt 2>&1 || CHECK_FAILED=1
+
+          cat live-check/http-check.txt
+          if [ "$CHECK_FAILED" -ne 0 ]; then
             exit 1
           fi
 

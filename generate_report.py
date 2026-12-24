@@ -65,6 +65,8 @@ def encode_player_slug(name: str) -> str:
 
 def decode_player_slug(slug: str) -> str:
     """將 URL-safe Base64 子目錄名稱還原為球員英文姓名。"""
+    if not slug or not re.fullmatch(r"[A-Za-z0-9_-]+", slug):
+        raise ValueError(f"無效的 Base64 子目錄名稱：{slug!r}")
     pad = "=" * (-len(slug) % 4)
     return base64.urlsafe_b64decode(slug + pad).decode("utf-8")
 
@@ -125,8 +127,10 @@ def player_info(p, impact_src, idx, me_id=None, key=None, seen=None):
     }
 
 
-def build(data, key=None):
-    """key 為 None 時保留真名（僅供本機除錯）；正常流程會傳入 load_key()。"""
+def build(data, key):
+    """將單一球員原始 DUPR JSON 轉為去識別化報表物件（必須提供 HMAC 密鑰 key）。"""
+    if key is None:
+        raise ValueError("必須提供 HMAC 密鑰 key 以進行去識別化")
     me_id = int(data["playerId"])
     seen = {}
     matches = []
@@ -356,11 +360,14 @@ def build_site(
         print(f"已輸出 {name} -> {disp} ({len(report['matches'])} 場)")
         built.append((name, slug, out_file))
 
-    if clean and src.is_dir():
-        for child in sorted(site_dir.iterdir()):
-            if child.is_dir() and child.name not in active_slugs and (child / "index.html").exists():
-                shutil.rmtree(child)
-                print(f"🧹 已移除過期目錄：{child.name}")
+    if clean:
+        if not src.is_dir():
+            print("⚠️ --clean 僅適用於資料夾來源（如 my_match_history/），單檔模式已略過清理。")
+        else:
+            for child in sorted(site_dir.iterdir()):
+                if child.is_dir() and child.name not in active_slugs and (child / "index.html").exists():
+                    shutil.rmtree(child)
+                    print(f"🧹 已移除過期目錄：{child.name}")
 
     return built
 
@@ -376,10 +383,14 @@ def rebuild_templates(site_dir: Path = DEFAULT_SITE_DIR) -> list[tuple[str, str,
         html_path = child / "index.html"
         if not child.is_dir() or not html_path.exists():
             continue
-        data = extract_data_from_html(html_path.read_text(encoding="utf-8"))
+        disp = html_path.relative_to(ROOT) if html_path.is_relative_to(ROOT) else html_path
+        try:
+            data = extract_data_from_html(html_path.read_text(encoding="utf-8"))
+        except (ValueError, json.JSONDecodeError) as e:
+            print(f"⚠️ 略過無法解析的報表 {disp}：{e}")
+            continue
         html_path.write_text(render_html(data, tmpl), encoding="utf-8")
         name = data.get("name") or child.name
-        disp = html_path.relative_to(ROOT) if html_path.is_relative_to(ROOT) else html_path
         print(f"已套用最新模板 {name} -> {disp} ({len(data.get('matches') or [])} 場)")
         updated.append((name, child.name, html_path))
     return updated

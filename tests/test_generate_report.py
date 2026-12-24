@@ -168,6 +168,62 @@ class Base64MultiPlayerTest(unittest.TestCase):
             self.assertIn(1001, info)
             self.assertEqual(count[900001], 1)
 
+    def test_build_requires_alias_key(self):
+        raw = make_sample_history(1001, "Alice")
+        with self.assertRaises(ValueError):
+            gr.build(raw, None)
+
+    def test_duplicate_name_slug_collision_raises(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            src_dir = tmp_path / "history"
+            site_dir = tmp_path / "site"
+            src_dir.mkdir()
+            (src_dir / "p1.json").write_text(json.dumps(make_sample_history(1001, "Same Name")), encoding="utf-8")
+            (src_dir / "p2.json").write_text(json.dumps(make_sample_history(1002, "Same Name")), encoding="utf-8")
+            with self.assertRaises(SystemExit):
+                gr.build_site(src=src_dir, site_dir=site_dir, alias_key=b"test-key")
+
+    def test_load_player_inputs_dedup_and_malformed_json(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src_dir = Path(tmp)
+            small = make_sample_history(1001, "Tony Tsai")
+            bigger = make_sample_history(1001, "Tony Tsai")
+            bigger["hits"].append(bigger["hits"][0])
+            (src_dir / "a_old.json").write_text(json.dumps(small), encoding="utf-8")
+            (src_dir / "b_new.json").write_text(json.dumps(bigger), encoding="utf-8")
+            (src_dir / "c_bad.json").write_text("{not valid json", encoding="utf-8")
+            (src_dir / "d_other.json").write_text(json.dumps({"hello": "world"}), encoding="utf-8")
+
+            entries = gr.load_player_inputs(src_dir)
+            self.assertEqual(len(entries), 1)
+            self.assertEqual(entries[0]["path"].name, "b_new.json")
+            self.assertEqual(entries[0]["hits_len"], 2)
+
+    def test_rebuild_templates_skips_corrupt_html_and_updates_valid(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            src_dir = tmp_path / "history"
+            site_dir = tmp_path / "site"
+            src_dir.mkdir()
+            (src_dir / "a.json").write_text(json.dumps(make_sample_history(1001, "Tony Tsai")), encoding="utf-8")
+            gr.build_site(src=src_dir, site_dir=site_dir, alias_key=b"test-key")
+
+            # Place a corrupted player page alongside valid one
+            bad_dir = site_dir / "broken_dir"
+            bad_dir.mkdir()
+            (bad_dir / "index.html").write_text("<html><body>not a report</body></html>", encoding="utf-8")
+
+            updated = gr.rebuild_templates(site_dir=site_dir)
+            self.assertEqual(len(updated), 1)
+            self.assertEqual(updated[0][0], "Tony Tsai")
+
+    def test_decode_player_slug_invalid_input(self):
+        with self.assertRaises(Exception):
+            gr.decode_player_slug("!!!invalid@@@")
+        with self.assertRaises(UnicodeDecodeError):
+            gr.decode_player_slug("__8")
+
 
 if __name__ == "__main__":
     unittest.main()
