@@ -52,7 +52,7 @@ jobs:
         id: deployment
         uses: actions/deploy-pages@v4
 
-  # 上線後檢查：GitHub Pages 部署完成後，實際以無頭瀏覽器開啟線上網址截圖，並交由 Claude 驗證
+  # 上線後檢查：GitHub Pages 部署完成後，實際以無頭瀏覽器開啟線上網址截圖，並於 workflow_dispatch 時交由 Claude 驗證
   verify-live:
     needs: deploy
     permissions:
@@ -139,21 +139,28 @@ jobs:
           retention-days: 14
           overwrite: true
 
-      - name: Check Claude token availability
-        id: token_check
+      - name: Check Claude verification eligibility
+        id: claude_check
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
-          if [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ]; then
-            echo "has_token=true" >> "$GITHUB_OUTPUT"
+          if [ "$EVENT_NAME" != "workflow_dispatch" ]; then
+            echo "run_claude=false" >> "$GITHUB_OUTPUT"
+            echo "skip_reason=僅於 workflow_dispatch 觸發時執行 Claude 截圖審查（目前事件為 ${EVENT_NAME}），已改用自動化檢查結果。" >> "$GITHUB_OUTPUT"
+            echo "::notice::目前事件為 ${EVENT_NAME}（claude-code-action 不支援 push 事件），略過 Claude 視覺分析，僅使用自動化檢查結果。"
+          elif [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ]; then
+            echo "run_claude=true" >> "$GITHUB_OUTPUT"
+            echo "skip_reason=" >> "$GITHUB_OUTPUT"
           else
-            echo "has_token=false" >> "$GITHUB_OUTPUT"
+            echo "run_claude=false" >> "$GITHUB_OUTPUT"
+            echo "skip_reason=未設定 CLAUDE_CODE_OAUTH_TOKEN，已略過 Claude 截圖審查。" >> "$GITHUB_OUTPUT"
             echo "::warning::CLAUDE_CODE_OAUTH_TOKEN 未設定，略過 Claude 視覺分析，僅使用自動化檢查結果。"
           fi
 
       - name: Run Claude post-deploy verification
         id: claude
-        if: steps.token_check.outputs.has_token == 'true'
+        if: steps.claude_check.outputs.run_claude == 'true'
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -181,18 +188,19 @@ jobs:
       - name: Publish post-deploy summary
         if: always()
         env:
-          HAS_TOKEN: ${{ steps.token_check.outputs.has_token }}
+          RUN_CLAUDE: ${{ steps.claude_check.outputs.run_claude }}
+          SKIP_REASON: ${{ steps.claude_check.outputs.skip_reason }}
           OUTPUT: ${{ steps.claude.outputs.structured_output }}
           ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
         run: |
-          if [ "$HAS_TOKEN" = "true" ]; then
+          if [ "$RUN_CLAUDE" = "true" ]; then
             VERDICT=$(jq -r '.verdict // empty' <<< "${OUTPUT:-null}")
             REPORT=$(jq -r '.report // empty' <<< "${OUTPUT:-null}")
           else
             ERR_COUNT=$(jq '[.[].errors | length] | add // 0' live-check/results.json 2>/dev/null || echo 1)
             if [ "$ERR_COUNT" = "0" ]; then
               VERDICT="pass"
-              REPORT="已完成自動化 HTTP 與 Playwright 檢查（0 JS errors）；未設定 CLAUDE_CODE_OAUTH_TOKEN，已略過 Claude 截圖審查。"
+              REPORT="已完成自動化 HTTP 與 Playwright 檢查（0 JS errors）；${SKIP_REASON:-已略過 Claude 截圖審查。}"
             else
               VERDICT="fail"
               REPORT="Playwright 檢查發現 ${ERR_COUNT} 個前端錯誤，請檢視 live-check/results.json。"
