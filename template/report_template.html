@@ -214,10 +214,44 @@
     details.lv .match-scroll { padding: 10px; }
     footer { font-size: 11.5px; margin-top: 22px; }
   }
+  .demo-banner {
+    background: linear-gradient(135deg, rgba(56,189,248,.12), rgba(30,41,59,.95));
+    border: 1px solid rgba(56,189,248,.35); border-radius: 12px; padding: 18px 20px; margin-bottom: 22px;
+  }
+  .demo-pill {
+    display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 11px; font-weight: 700;
+    letter-spacing: .04em; background: rgba(56,189,248,.18); color: var(--accent); margin-bottom: 8px;
+  }
+  .demo-banner h2 { margin: 0 0 6px; font-size: 19px; color: var(--text); }
+  .demo-banner p { margin: 0 0 10px; font-size: 13.5px; color: var(--muted); }
+  .demo-banner .demo-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .demo-banner .demo-chip {
+    background: var(--panel2); border: 1px solid var(--border); border-radius: 999px;
+    padding: 3px 10px; font-size: 12px; color: var(--text);
+  }
+  .demo-banner .demo-note { margin: 0; font-size: 12.5px; color: var(--accent); }
+  @media (max-width: 720px) {
+    .demo-banner { padding: 14px 12px; margin-bottom: 16px; }
+    .demo-banner h2 { font-size: 16px; }
+  }
 </style>
 </head>
 <body>
 <div class="wrap">
+  <section class="demo-banner" id="demoBanner" style="display:none">
+    <span class="demo-pill">LIVE DEMO · SAMPLE DATA</span>
+    <h2>DUPR Doubles Match Analysis</h2>
+    <p>An interactive static dashboard for tracking pickleball DUPR doubles rating progression, monthly and event results, filterable match details, and win rates across opponent rating tiers.</p>
+    <div class="demo-chips">
+      <span class="demo-chip">Doubles DUPR Trend</span>
+      <span class="demo-chip">Monthly &amp; Event Stats</span>
+      <span class="demo-chip">Searchable Match Log</span>
+      <span class="demo-chip">Opponent Level Breakdown</span>
+      <span class="demo-chip">HMAC-Anonymized Aliases</span>
+    </div>
+    <p class="demo-note">All scores, dates, events, ratings, and player aliases shown below are 100% fictional sample data for layout preview only.</p>
+  </section>
+
   <header>
     <h1 id="title">My DUPR doubles history match</h1>
     <div class="sub" id="subtitle"></div>
@@ -306,6 +340,10 @@ const winBar = (w, n) => `${pct(w, n).toFixed(0)}%<span class="bar" style="width
 
 // ---------- Title / KPIs ----------
 const first = M[0], last = M[M.length - 1];
+if (DATA.demo) {
+  document.getElementById("demoBanner").style.display = "block";
+  document.title = "DUPR Doubles Match Analysis — Live Demo";
+}
 document.getElementById("title").textContent = "My DUPR doubles history match";
 document.getElementById("subtitle").textContent =
   `Period: ${first.date} – ${last.date}  |  ${M.length} Matches`;

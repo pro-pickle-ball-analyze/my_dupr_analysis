@@ -93,10 +93,10 @@ jobs:
             請依以下步驟執行：
             1. 先閱讀 README.md、skills/ 與相關程式碼，理解現有實作與慣例。
             2. 依據 issue 需求修改檔案。保持變更聚焦，不要修改無關檔案或 .github/workflows/，也不要寫入任何密鑰或球員真名。
-            3. 注意：原始比賽 JSON 不在 repo 中，所以無法執行 generate_report.py 重新產生報表。
-               需要改報表時，請直接修改 doubles_history_report.html（比賽資料是內嵌在其中的一行 JSON，很長，請用 Python 處理）；
-               若該修改在下次重新產生報表時也應保留，請同步修改 generate_report.py 或 template/report_template.html。
-            4. 自行檢查結果，例如 `python -m py_compile *.py`，以及 HTML 內嵌 JS 的語法。
+            3. 注意：原始比賽 JSON 不在 repo 中，無法直接從原始 JSON 重新建置。
+               需要改報表樣式或前端邏輯時，請修改 `template/report_template.html`（若需調整資料處理請同步改 `generate_report.py`），
+               並執行 `python generate_report.py --rebuild-templates` 將最新模板同步套用到根目錄展示頁 `site/index.html` 與所有 `site/*/index.html`。
+            4. 自行檢查結果，例如 `python -m py_compile *.py`、`python -m unittest discover -v`，以及 HTML 內嵌 JS 的語法。
             5. 不要執行 git commit、git push 或建立 PR，後續步驟會處理。不要留下暫存檔。
             6. 若需求不清楚到無法合理實作，就不要修改檔案，並說明需要補充什麼。
 
@@ -110,10 +110,21 @@ jobs:
             python -m unittest discover -v
           fi
           node -e '
-            const html = require("fs").readFileSync("doubles_history_report.html", "utf8");
-            const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
-            if (!scripts.length) throw new Error("no inline <script> found in report");
-            scripts.forEach(s => new Function(s[1]));
+            const fs = require("fs");
+            const path = require("path");
+            const files = ["site/index.html"];
+            for (const entry of fs.readdirSync("site", { withFileTypes: true })) {
+              if (entry.isDirectory()) {
+                const f = path.join("site", entry.name, "index.html");
+                if (fs.existsSync(f)) files.push(f);
+              }
+            }
+            for (const file of files) {
+              const html = fs.readFileSync(file, "utf8");
+              const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+              if (!scripts.length) throw new Error("no inline <script> found in " + file);
+              scripts.forEach(s => new Function(s[1]));
+            }
           '
 
       - name: Commit, push, and open PR

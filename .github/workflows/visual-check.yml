@@ -62,8 +62,12 @@ jobs:
           HEAD_SHA=$(git rev-parse FETCH_HEAD)
           BASE_SHA=$(git merge-base "origin/$(jq -r .baseRefName visual/pr.json)" "$HEAD_SHA")
           git diff "$BASE_SHA" "$HEAD_SHA" > visual/changes.diff
-          git show "$BASE_SHA:doubles_history_report.html" > visual/before.html
-          git show "$HEAD_SHA:doubles_history_report.html" > visual/after.html
+          if git cat-file -e "$BASE_SHA:site/index.html" 2>/dev/null; then
+            git show "$BASE_SHA:site/index.html" > visual/before.html
+          else
+            git show "$BASE_SHA:doubles_history_report.html" > visual/before.html
+          fi
+          git show "$HEAD_SHA:site/index.html" > visual/after.html
           echo "HEAD_SHA=$HEAD_SHA" >> "$GITHUB_ENV"
 
       - name: Take screenshots

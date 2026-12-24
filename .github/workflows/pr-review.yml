@@ -1,0 +1,188 @@
+name: Code review (Claude)
+
+# 針對非 fork PR 進行自動化 Code Review，檢查程式邏輯、隱私去識別化、安全性與測試，並把結果留言在 PR。
+# 會在 PR 開啟／更新時自動觸發，也可在 Actions 頁面手動輸入 PR 編號執行。
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: PR 編號
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: write
+
+concurrency:
+  group: pr-review-${{ github.event.pull_request.number || inputs.pr_number }}
+  cancel-in-progress: true
+
+jobs:
+  code-review:
+    # 公開 repo 防護：拒絕外部 fork PR，避免外人的 PR 內容存取 repo secrets
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+    steps:
+      - name: Check required secret
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          if [ -z "$CLAUDE_CODE_OAUTH_TOKEN" ]; then
+            echo "::error::CLAUDE_CODE_OAUTH_TOKEN secret is not set. Run 'claude setup-token' and add it in Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Collect PR context and run automated checks
+        run: |
+          mkdir -p review
+          gh pr view "$PR_NUMBER" --json number,title,body,baseRefName,headRefName,isCrossRepository,files,closingIssuesReferences > review/pr.json
+          if [ "$(jq -r .isCrossRepository review/pr.json)" = "true" ]; then
+            echo "::error::不審查來自 fork 的 PR"
+            exit 1
+          fi
+
+          BASE_BRANCH=$(jq -r .baseRefName review/pr.json)
+          git fetch origin "$BASE_BRANCH"
+          git fetch origin "refs/pull/$PR_NUMBER/head"
+          HEAD_SHA=$(git rev-parse FETCH_HEAD)
+          BASE_SHA=$(git merge-base "origin/$BASE_BRANCH" "$HEAD_SHA")
+          if [ "$HEAD_SHA" = "$BASE_SHA" ]; then
+            echo "::error::PR head ($HEAD_SHA) equals base ($BASE_SHA); nothing to review"
+            exit 1
+          fi
+
+          git checkout --detach "$HEAD_SHA"
+          git diff --stat "$BASE_SHA" "$HEAD_SHA" > review/changes.stat
+          if [ ! -s review/changes.stat ]; then
+            echo "::error::Generated diff is empty"
+            exit 1
+          fi
+          git diff "$BASE_SHA" "$HEAD_SHA" -- . ':!site/**/*.html' ':!site/index.html' ':!doubles_history_report.html' > review/changes-code.diff
+
+          {
+            unset GH_TOKEN
+            echo "=== py_compile ==="
+            python -m py_compile *.py && echo "EXIT: 0" || echo "EXIT: $?"
+            echo ""
+            echo "=== unittest ==="
+            if [ -d "tests" ] || ls test_*.py >/dev/null 2>&1; then
+              python -m unittest discover -v && echo "EXIT: 0" || echo "EXIT: $?"
+            else
+              echo "(no tests found)"
+            fi
+            echo ""
+            echo "=== inline JS syntax ==="
+            node -e '
+              const fs = require("fs");
+              const path = require("path");
+              const files = [];
+              if (fs.existsSync("site/index.html")) files.push("site/index.html");
+              if (fs.existsSync("site")) {
+                for (const entry of fs.readdirSync("site", { withFileTypes: true })) {
+                  if (entry.isDirectory()) {
+                    const f = path.join("site", entry.name, "index.html");
+                    if (fs.existsSync(f)) files.push(f);
+                  }
+                }
+              }
+              for (const file of files) {
+                const html = fs.readFileSync(file, "utf8");
+                const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+                if (!scripts.length) throw new Error("no inline <script> in " + file);
+                scripts.forEach(s => new Function(s[1]));
+                console.log("OK:", file);
+              }
+            ' && echo "EXIT: 0" || echo "EXIT: $?"
+          } > review/checks.txt 2>&1
+
+          echo "HEAD_SHA=$HEAD_SHA" >> "$GITHUB_ENV"
+
+      - name: Run Claude code review
+        id: claude
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          claude_args: >-
+            --max-turns 40
+            --allowedTools "Read,Glob,Grep,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(jq:*)"
+            --json-schema '{"type":"object","properties":{"verdict":{"type":"string","enum":["pass","warn","fail"]},"report":{"type":"string"}},"required":["verdict","report"],"additionalProperties":false}'
+          prompt: |
+            你是負責 Code Review 的獨立資深工程師。請嚴謹審查這個 PR 的所有變更，不要修改任何檔案。
+
+            參考資料位於 `review/` 資料夾（工作目錄已切到此 PR 的 commit）：
+            - `review/pr.json`：PR 標題、說明與變更檔案清單
+            - `review/changes.stat`：完整檔案變更統計
+            - `review/changes-code.diff`：程式碼、模板與 workflow 的詳細 diff（不含單行產出檔 `site/**/*.html`）
+            - `review/checks.txt`：自動執行的 `py_compile`、`unittest` 與前端 JS 語法檢查結果
+
+            請重點檢查：
+            1. **正確性與邊界狀況**：Python 腳本（`generate_report.py`、`reveal_alias.py`）、Base64 路徑編碼／解碼、前端模板邏輯與測試是否正確且涵蓋邊界情況。
+            2. **隱私與安全性**：
+               - 確認輸出資料不含任何人的 `playerId` 與 `duprId`，非本人姓名一律去識別化。
+               - 確認根目錄展示頁 `site/index.html` 僅含虛構示範資料，沒有任何真實球員資料或子目錄連結。
+               - 確認 GitHub Actions workflows 沒有安全漏洞（特別是公開 repo 下的 PR/Issue 權限防護與 command injection）。
+            3. **CI 與部署相容性**：檢查 `.github/workflows/`（`deploy-pages.yml`、`issue-to-pr.yml`、`visual-check.yml`、`pr-review.yml`）彼此是否一致且無語法或路徑錯誤。
+            4. **可維護性與程式碼品質**：有無明顯 bug、過時文件或遺漏的測試。
+
+            判定標準：
+            - `pass`：沒有必須修改的問題（可附簡短肯定或選擇性建議）。
+            - `warn`：沒有阻擋合併的嚴重 bug，但有值得留意或後續改善的建議。
+            - `fail`：有明確 bug、安全／隱私風險或測試失敗，合併前必須修正。
+
+            `report` 請用繁體中文 Markdown 撰寫，結構清晰簡潔：
+            - **審查摘要**（1–3 句）
+            - **必須修正（Blockers）**（若無寫「無」）
+            - **建議與觀察（Suggestions）**（標明檔案路徑與行號）
+            - **自動化檢查狀態**（引用 `review/checks.txt` 實際結果）
+
+      - name: Post code review comment on PR
+        if: always()
+        env:
+          OUTPUT: ${{ steps.claude.outputs.structured_output }}
+        run: |
+          VERDICT=$(jq -r '.verdict // empty' <<< "${OUTPUT:-null}")
+          REPORT=$(jq -r '.report // empty' <<< "${OUTPUT:-null}")
+          case "$VERDICT" in
+            pass) TITLE="✅ Claude Code Review 通過" ;;
+            warn) TITLE="💡 Claude Code Review 通過（附建議）" ;;
+            fail) TITLE="❌ Claude Code Review 發現必須修正的問題" ;;
+            *) TITLE="⚠️ Claude Code Review 未完成，請檢查執行紀錄" ;;
+          esac
+
+          BODY="## $TITLE
+
+          $REPORT
+
+          ---
+          由 GitHub Actions Claude 審查 commit \`${HEAD_SHA:-unknown}\`。[查看執行紀錄]($RUN_URL)"
+
+          printf '%s\n' "$BODY" >> "$GITHUB_STEP_SUMMARY"
+          gh pr comment "$PR_NUMBER" --body "$BODY"
+
+          if [ "$VERDICT" = "fail" ]; then
+            exit 1
+          fi
