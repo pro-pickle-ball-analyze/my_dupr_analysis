@@ -65,12 +65,21 @@ jobs:
           fi
 
           BASE_BRANCH=$(jq -r .baseRefName review/pr.json)
-          git fetch origin "$BASE_BRANCH" "refs/pull/$PR_NUMBER/head"
+          git fetch origin "$BASE_BRANCH"
+          git fetch origin "refs/pull/$PR_NUMBER/head"
           HEAD_SHA=$(git rev-parse FETCH_HEAD)
           BASE_SHA=$(git merge-base "origin/$BASE_BRANCH" "$HEAD_SHA")
+          if [ "$HEAD_SHA" = "$BASE_SHA" ]; then
+            echo "::error::PR head ($HEAD_SHA) equals base ($BASE_SHA); nothing to review"
+            exit 1
+          fi
 
           git checkout --detach "$HEAD_SHA"
           git diff --stat "$BASE_SHA" "$HEAD_SHA" > review/changes.stat
+          if [ ! -s review/changes.stat ]; then
+            echo "::error::Generated diff is empty"
+            exit 1
+          fi
           git diff "$BASE_SHA" "$HEAD_SHA" -- . ':!site/**/*.html' ':!site/index.html' ':!doubles_history_report.html' > review/changes-code.diff
 
           {
