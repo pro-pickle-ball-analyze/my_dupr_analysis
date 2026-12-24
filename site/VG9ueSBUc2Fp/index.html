@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>My DUPR doubles history match</title>
+<style>
+  :root { color-scheme: dark;
+    --bg: #0f172a; --panel: #1e293b; --panel2: #273449; --border: #334155;
+    --text: #e2e8f0; --muted: #94a3b8; --accent: #38bdf8;
+    --win: #22c55e; --loss: #ef4444; --win-bg: rgba(34,197,94,.12); --loss-bg: rgba(239,68,68,.12);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", "Microsoft JhengHei", "PingFang TC", sans-serif;
+         background: var(--bg); color: var(--text); line-height: 1.5;
+         -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 24px 20px 60px; }
+  header h1 { margin: 0 0 4px; font-size: 28px; }
+  header .sub { color: var(--muted); font-size: 14px; }
+  h2 { font-size: 18px; margin: 0 0 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+  h2 small { color: var(--muted); font-weight: normal; font-size: 13px; }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 18px; margin-top: 20px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 20px; }
+  .kpi { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+  .kpi .label { color: var(--muted); font-size: 13px; }
+  .kpi .value { font-size: 26px; font-weight: 700; margin-top: 2px; }
+  .kpi .note { color: var(--muted); font-size: 12px; }
+  .pos { color: var(--win); } .neg { color: var(--loss); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .grid2 > .panel { margin-top: 20px; min-width: 0; }
+  @media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; } }
+  .scroll { overflow: auto; max-height: 420px; }
+  .grid2 th, .grid2 td { padding: 7px 7px; font-size: 13px; }
+  .grid2 .event { max-width: 200px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  th { position: sticky; top: 0; background: var(--panel2); color: var(--muted); font-weight: 600;
+       cursor: pointer; user-select: none; z-index: 1; }
+  th.sorted-asc::after { content: " ▲"; font-size: 10px; }
+  th.sorted-desc::after { content: " ▼"; font-size: 10px; }
+  td.num, th.num { text-align: right; }
+  @media (hover: hover) { tbody tr:hover { background: rgba(56,189,248,.06); } }
+  .scroll.list { max-height: 640px; }
+  .bar { display: inline-block; height: 6px; border-radius: 3px; background: var(--win); vertical-align: middle; margin-left: 6px; }
+  .badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+  .badge.w { background: var(--win-bg); color: var(--win); }
+  .badge.l { background: var(--loss-bg); color: var(--loss); }
+  .rt { color: var(--muted); font-size: 12px; margin-left: 4px; }
+  .filters { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+  .filters input, .filters select { background: var(--panel2); color: var(--text); border: 1px solid var(--border);
+       border-radius: 8px; padding: 7px 10px; font-size: 14px; font-family: inherit; }
+  .filters input[type=search] { flex: 1; min-width: 200px; }
+  .count { color: var(--muted); font-size: 13px; align-self: center; }
+  .pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; font-size: 13px; color: var(--muted); }
+  .pager:empty { display: none; }
+  .pager-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+  .pager button { background: var(--panel2); color: var(--text); border: 1px solid var(--border);
+       border-radius: 8px; padding: 5px 10px; min-width: 34px; font: inherit; font-size: 13px; cursor: pointer; }
+  @media (hover: hover) { .pager button:not(:disabled):not(.active):hover { border-color: var(--accent); color: var(--accent); } }
+  .pager button.active { background: var(--accent); color: #0f172a; border-color: var(--accent); font-weight: 700; }
+  .pager button:disabled { opacity: .4; cursor: default; }
+  .pager .dots { padding: 0 4px; color: var(--muted); user-select: none; }
+  #chart { width: 100%; height: 300px; display: block; touch-action: pan-y; cursor: crosshair; }
+  .tooltip { position: fixed; pointer-events: none; background: #0b1220; border: 1px solid var(--border);
+       border-radius: 8px; padding: 8px 10px; font-size: 13px; display: none; z-index: 10; max-width: min(320px, calc(100vw - 16px)); }
+  .score { font-variant-numeric: tabular-nums; font-weight: 600; }
+  .event { max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
+  @media (min-width: 721px) {
+    #tblMatch { table-layout: fixed; min-width: 1202px; }
+    #tblMatch td { overflow: hidden; text-overflow: ellipsis; }
+    #tblMatch th[data-k="no"] { width: 44px; }
+    #tblMatch th[data-k="date"] { width: 104px; }
+    #tblMatch th[data-k="event"] { width: 250px; }
+    #tblMatch th[data-k="win"] { width: 68px; }
+    #tblMatch th[data-k="score"] { width: 74px; }
+    #tblMatch th[data-k="partner"] { width: 128px; }
+    #tblMatch th[data-k="opps"] { width: 248px; }
+    #tblMatch th[data-k="pre"] { width: 96px; }
+    #tblMatch th[data-k="impact"] { width: 88px; }
+    #tblMatch th[data-k="post"] { width: 102px; }
+  }
+  footer { color: var(--muted); font-size: 12px; text-align: center; margin-top: 30px; }
+  /* Tabs */
+  .tabs { display: flex; gap: 4px; margin-top: 20px; border-bottom: 1px solid var(--border);
+       overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tabs button { background: none; border: none; color: var(--muted); font: inherit; font-size: 15px; font-weight: 600;
+       padding: 10px 18px; cursor: pointer; border-bottom: 3px solid transparent; margin-bottom: -1px; white-space: nowrap; flex-shrink: 0; }
+  .tabs button:hover { color: var(--text); }
+  .tabs button.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .tab { display: none; } .tab.active { display: block; }
+  /* Performance vs different level */
+  .note-box { background: rgba(56,189,248,.08); border: 1px solid rgba(56,189,248,.3); border-radius: 10px;
+       padding: 10px 14px; font-size: 13px; color: var(--muted); margin-top: 20px; }
+  .lv-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin-top: 20px; }
+  .lv-card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 18px; border-top: 4px solid var(--c); }
+  .lv-card .range { font-size: 15px; color: var(--muted); }
+  .lv-card .range b { color: var(--text); font-size: 18px; }
+  .lv-card .rate { font-size: 44px; font-weight: 800; color: var(--c); line-height: 1.1; margin: 8px 0 2px; }
+  .lv-card .wl { font-size: 14px; color: var(--muted); }
+  .lv-card .meter { height: 10px; border-radius: 5px; background: var(--loss-bg); overflow: hidden; margin: 12px 0; }
+  .lv-card .meter > div { height: 100%; background: var(--c); }
+  .lv-card dl { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; margin: 0; font-size: 13px; }
+  .lv-card dt { color: var(--muted); } .lv-card dd { margin: 0; text-align: right; font-weight: 600; }
+  .lv-card.empty .rate { color: var(--muted); }
+  .lv-bars { display: flex; align-items: flex-end; justify-content: space-around; gap: 20px; height: 260px;
+       padding: 10px 10px 0; border-bottom: 1px solid var(--border); position: relative; }
+  .lv-bars .col { flex: 1; max-width: 160px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; }
+  .lv-bars .b { width: 100%; border-radius: 8px 8px 0 0; background: var(--c); min-height: 2px; transition: height .4s; }
+  .lv-bars .v { font-weight: 700; margin-bottom: 4px; }
+  .lv-bars .ref { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--muted); pointer-events: none; z-index: 2; }
+  .lv-bars .ref span { position: absolute; right: 4px; top: -20px; font-size: 11px; color: var(--muted);
+       background: var(--panel); padding: 1px 6px; border-radius: 4px; }
+  .lv-xlab { display: flex; justify-content: space-around; gap: 20px; padding: 6px 10px 0; }
+  .lv-xlab div { flex: 1; max-width: 160px; text-align: center; font-size: 13px; color: var(--muted); }
+  details.lv { border: 1px solid var(--border); border-radius: 10px; margin-top: 10px; overflow: hidden; }
+  details.lv summary { cursor: pointer; padding: 10px 14px; background: var(--panel2); font-weight: 600; line-height: 1.45; }
+  details.lv .scroll { max-height: 360px; }
+  .scroll { -webkit-overflow-scrolling: touch; }
+  .scroll-hint { display: none; color: var(--muted); font-size: 12px; font-weight: normal; margin-left: auto; }
+
+  /* Responsive: Mobile & Tablet */
+  @media (max-width: 720px) {
+    .wrap { padding: 16px 12px 48px; }
+    header h1 { font-size: 21px; line-height: 1.25; }
+    header .sub { font-size: 12.5px; }
+    .tabs { margin-top: 14px; }
+    .tabs button { font-size: 14px; padding: 11px 14px; }
+    h2 { font-size: 16px; margin-bottom: 10px; }
+    h2 small { font-size: 12px; width: 100%; }
+    .panel { padding: 14px 12px; margin-top: 14px; border-radius: 10px; }
+    .grid2 { gap: 0; }
+    .grid2 > .panel { margin-top: 14px; }
+    .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
+    .kpi { padding: 11px 12px; border-radius: 10px; }
+    .kpi .label { font-size: 11.5px; }
+    .kpi .value { font-size: 20px; }
+    .kpi .note { font-size: 11px; }
+    #chart { height: 220px; }
+
+    /* Filters: full-width search + 2-column selects, 16px prevents iOS zoom */
+    .filters { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .filters input[type=search] { grid-column: 1 / -1; min-width: 0; width: 100%; }
+    .filters select { min-width: 0; width: 100%; }
+    .filters #fEvent { grid-column: 1 / -1; }
+    .filters input, .filters select { font-size: 16px; padding: 9px 10px; min-height: 42px; }
+    .count { grid-column: 1 / -1; font-size: 12.5px; }
+
+    /* Summary tables: sticky first column + compact cells */
+    .scroll-hint { display: inline; }
+    table:not(.match-cards) th, table:not(.match-cards) td { padding: 7px 8px; font-size: 12.5px; }
+    table:not(.match-cards) th:first-child,
+    table:not(.match-cards) td:first-child { position: sticky; left: 0; }
+    table:not(.match-cards) th:first-child { z-index: 3; background: var(--panel2); }
+    table:not(.match-cards) td:first-child { z-index: 1; background: var(--panel); box-shadow: 2px 0 6px rgba(0,0,0,.28); }
+    table:not(.match-cards) .event { max-width: 150px; }
+    table:not(.match-cards) .bar { display: none; }
+
+    /* Match details & level match lists -> mobile cards */
+    .scroll.match-scroll, details.lv .scroll.match-scroll { max-height: none; overflow: visible; }
+    table.match-cards, table.match-cards thead, table.match-cards tbody { display: block; width: 100%; }
+    table.match-cards thead tr { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+    table.match-cards thead th {
+      position: static; border: 1px solid var(--border); border-radius: 999px;
+      padding: 5px 10px; font-size: 12px; text-align: left; background: var(--panel2);
+    }
+    table.match-cards thead th.sorted-asc,
+    table.match-cards thead th.sorted-desc { border-color: var(--accent); color: var(--accent); }
+    table.match-cards thead th[data-k="no"] { display: none; }
+    table.match-cards tbody tr {
+      display: grid; grid-template-columns: auto 1fr auto; gap: 6px 10px; align-items: baseline;
+      background: rgba(15, 23, 42, .45); border: 1px solid var(--border); border-radius: 10px;
+      padding: 12px; margin-bottom: 10px;
+    }
+    table.match-cards tbody tr:last-child { margin-bottom: 0; }
+    table.match-cards tbody td {
+      display: block; padding: 0; border: none; white-space: normal; text-align: left; font-size: 13px;
+    }
+    table.match-cards td[data-k="win"] { grid-column: 1; grid-row: 1; }
+    table.match-cards td[data-k="score"] { grid-column: 2; grid-row: 1; font-size: 15px; }
+    table.match-cards td[data-k="impact"] { grid-column: 3; grid-row: 1; text-align: right; font-weight: 700; }
+    table.match-cards td[data-k="date"] { grid-column: 1 / 3; grid-row: 2; color: var(--muted); font-size: 12px; }
+    table.match-cards td[data-k="no"] { grid-column: 3; grid-row: 2; text-align: right; color: var(--muted); font-size: 12px; }
+    table.match-cards td[data-k="no"]::before { content: "#"; }
+    table.match-cards td[data-k="event"] { grid-column: 1 / -1; grid-row: 3; max-width: none; font-weight: 600; color: var(--text); overflow: visible; text-overflow: clip; }
+    table.match-cards td[data-k="partner"] { grid-column: 1 / -1; grid-row: 4; }
+    table.match-cards td[data-k="opps"] { grid-column: 1 / -1; grid-row: 5; }
+    table.match-cards td[data-k="pre"] { grid-column: 1 / 3; grid-row: 6; color: var(--muted); font-size: 12px; padding-top: 6px; border-top: 1px solid rgba(51,65,85,.6); }
+    table.match-cards td[data-k="post"] { grid-column: 3; grid-row: 6; text-align: right; font-size: 12px; padding-top: 6px; border-top: 1px solid rgba(51,65,85,.6); }
+    table.match-cards td[data-k="oppAvg"] { grid-column: 1 / -1; grid-row: 6; font-size: 12px; padding-top: 6px; border-top: 1px solid rgba(51,65,85,.6); }
+    table.match-cards td[data-k="partner"]::before,
+    table.match-cards td[data-k="opps"]::before,
+    table.match-cards td[data-k="pre"]::before,
+    table.match-cards td[data-k="post"]::before,
+    table.match-cards td[data-k="oppAvg"]::before {
+      content: attr(data-label) ": "; color: var(--muted); font-weight: 500;
+    }
+
+    /* Level tab mobile tuning */
+    .note-box { margin-top: 14px; padding: 10px 12px; font-size: 12.5px; }
+    .lv-cards { grid-template-columns: 1fr; gap: 12px; margin-top: 14px; }
+    .lv-card { padding: 14px; }
+    .lv-card .range { font-size: 13.5px; }
+    .lv-card .range b { font-size: 16px; }
+    .lv-card .rate { font-size: 34px; }
+    .lv-card .wl { font-size: 13px; }
+    .lv-card dl { font-size: 12.5px; gap: 4px 8px; }
+    .lv-bars { gap: 10px; height: 200px; padding: 20px 4px 0; }
+    .lv-bars .v { font-size: 12.5px; }
+    .lv-bars .ref span { font-size: 10.5px; }
+    .lv-xlab { gap: 10px; padding: 6px 4px 0; }
+    .lv-xlab div { font-size: 11px; line-height: 1.35; }
+    details.lv summary { padding: 11px 12px; font-size: 13.5px; }
+    details.lv .match-scroll { padding: 10px; }
+    footer { font-size: 11.5px; margin-top: 22px; }
+  }
+  .demo-banner {
+    background: linear-gradient(135deg, rgba(56,189,248,.12), rgba(30,41,59,.95));
+    border: 1px solid rgba(56,189,248,.35); border-radius: 12px; padding: 18px 20px; margin-bottom: 22px;
+  }
+  .demo-pill {
+    display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 11px; font-weight: 700;
+    letter-spacing: .04em; background: rgba(56,189,248,.18); color: var(--accent); margin-bottom: 8px;
+  }
+  .demo-banner h2 { margin: 0 0 6px; font-size: 19px; color: var(--text); }
+  .demo-banner p { margin: 0 0 10px; font-size: 13.5px; color: var(--muted); }
+  .demo-banner .demo-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .demo-banner .demo-chip {
+    background: var(--panel2); border: 1px solid var(--border); border-radius: 999px;
+    padding: 3px 10px; font-size: 12px; color: var(--text);
+  }
+  .demo-banner .demo-note { margin: 0; font-size: 12.5px; color: var(--accent); }
+  @media (max-width: 720px) {
+    .demo-banner { padding: 14px 12px; margin-bottom: 16px; }
+    .demo-banner h2 { font-size: 16px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <section class="demo-banner" id="demoBanner" style="display:none">
+    <span class="demo-pill">LIVE DEMO · SAMPLE DATA</span>
+    <h2>DUPR Doubles Match Analysis</h2>
+    <p>An interactive static dashboard for tracking pickleball DUPR doubles rating progression, monthly and event results, filterable match details, and win rates across opponent rating tiers.</p>
+    <div class="demo-chips">
+      <span class="demo-chip">Doubles DUPR Trend</span>
+      <span class="demo-chip">Monthly &amp; Event Stats</span>
+      <span class="demo-chip">Searchable Match Log</span>
+      <span class="demo-chip">Opponent Level Breakdown</span>
+      <span class="demo-chip">HMAC-Anonymized Aliases</span>
+    </div>
+    <p class="demo-note">All scores, dates, events, ratings, and player aliases shown below are 100% fictional sample data for layout preview only.</p>
+  </section>
+
+  <header>
+    <h1 id="title">My DUPR doubles history match</h1>
+    <div class="sub" id="subtitle"></div>
+  </header>
+
+  <nav class="tabs" id="tabs">
+    <button data-tab="overview" class="active">Overview</button>
+    <button data-tab="level">Performance vs different level</button>
+  </nav>
+
+  <section class="tab active" id="tab-overview">
+  <div class="kpis" id="kpis"></div>
+
+  <div class="panel">
+    <h2>Doubles DUPR Trend</h2>
+    <svg id="chart"></svg>
+  </div>
+
+  <div class="grid2">
+    <div class="panel">
+      <h2>Monthly Stats <span class="scroll-hint">Swipe →</span></h2>
+      <div class="scroll"><table id="tblMonth"></table></div>
+    </div>
+    <div class="panel">
+      <h2>Event Stats <span class="scroll-hint">Swipe →</span></h2>
+      <div class="scroll"><table id="tblEvent"></table></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Match Details</h2>
+    <div class="filters">
+      <input type="search" id="q" placeholder="Search players, events, venues...">
+      <select id="fResult"><option value="">All Results</option><option value="w">Win</option><option value="l">Loss</option></select>
+      <select id="fPartner"><option value="">All Partners</option></select>
+      <select id="fEvent"><option value="">All Events</option></select>
+      <span class="count" id="count"></span>
+    </div>
+    <div class="scroll list match-scroll"><table id="tblMatch" class="match-cards"></table></div>
+    <div class="pager" id="matchPager"></div>
+  </div>
+  </section>
+
+  <section class="tab" id="tab-level">
+    <div class="note-box">
+      📐 <b>Opponent Avg Rating</b> = average of both opponents' pre-match doubles ratings (rounded to 2 decimal places); if a pre-match rating is missing, their post-match rating is used instead.
+      <span id="lvNote"></span>
+    </div>
+    <div class="lv-cards" id="lvCards"></div>
+    <div class="panel">
+      <h2>Win Rate by Opponent Level <small>Dashed line = overall win rate</small></h2>
+      <div class="lv-bars" id="lvBars"></div>
+      <div class="lv-xlab" id="lvXlab"></div>
+    </div>
+    <div class="panel">
+      <h2>Summary Table <span class="scroll-hint">Swipe →</span></h2>
+      <div class="scroll"><table id="tblLevel"></table></div>
+    </div>
+    <div class="panel">
+      <h2>Matches by Opponent Level <small>Tap to expand</small></h2>
+      <div id="lvDetails"></div>
+    </div>
+  </section>
+
+  <footer id="footer"></footer>
+</div>
+<div class="tooltip" id="tip"></div>
+
+<script>
+const DATA = {"name": "Tony Tsai", "matches": [{"id": 7710919101, "date": "2026-05-01", "created": "2026-05-01T04:32:52.585841Z", "event": "LOHO PICKLEBALL DUPR NO.3-C1", "club": "TYNP Club 桃園市南崁匹克球俱樂部", "venue": "", "source": "CLUB", "win": false, "games": [[1, 11]], "me": {"id": "ME", "name": "Tony Tsai", "pre": null, "impact": null, "post": 2.0}, "partner": {"id": "P-294E7C", "name": "P-294E7C", "pre": 2.0, "impact": 0.0, "post": 2.0}, "opps": [{"id": "P-455576", "name": "P-455576", "pre": null, "impact": null, "post": 2.45}, {"id": "P-3C5063", "name": "P-3C5063", "pre": null, "impact": null, "post": 2.45}]}, {"id": 4316730383, "date": "2026-05-01", "created": "2026-05-01T04:32:52.62923Z", "event": "LOHO PICKLEBALL DUPR NO.3-C1", "club": "TYNP Club 桃園市南崁匹克球俱樂部", "venue": "", "source": "CLUB", "win": true, "games": [[11, 6]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.0, "impact": 0.1409, "post": 2.141}, "partner": {"id": "P-455576", "name": "P-455576", "pre": 2.544, "impact": 0.0845, "post": 2.629}, "opps": [{"id": "P-294E7C", "name": "P-294E7C", "pre": 2.0, "impact": 0.0, "post": 2.0}, {"id": "P-3C5063", "name": "P-3C5063", "pre": 2.45, "impact": -0.1409, "post": 2.309}]}, {"id": 6855112592, "date": "2026-05-01", "created": "2026-05-01T04:32:52.625541Z", "event": "LOHO PICKLEBALL DUPR NO.3-C1", "club": "TYNP Club 桃園市南崁匹克球俱樂部", "venue": "", "source": "CLUB", "win": true, "games": [[11, 10]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.141, "impact": 0.1415, "post": 2.282}, "partner": {"id": "P-3C5063", "name": "P-3C5063", "pre": 2.309, "impact": 0.1415, "post": 2.45}, "opps": [{"id": "P-71EB86", "name": "P-71EB86", "pre": 2.782, "impact": -0.1415, "post": 2.641}, {"id": "P-D92603", "name": "P-D92603", "pre": 2.297, "impact": -0.0443, "post": 2.253}]}, {"id": 8174949602, "date": "2026-05-01", "created": "2026-05-01T04:32:52.630767Z", "event": "LOHO PICKLEBALL DUPR NO.3-C1", "club": "TYNP Club 桃園市南崁匹克球俱樂部", "venue": "", "source": "CLUB", "win": true, "games": [[11, 7]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.282, "impact": -0.0295, "post": 2.253}, "partner": {"id": "P-71EB86", "name": "P-71EB86", "pre": 2.858, "impact": -0.0236, "post": 2.835}, "opps": [{"id": "P-77F6EE", "name": "P-77F6EE", "pre": 2.428, "impact": 0.0295, "post": 2.457}, {"id": "P-294E7C", "name": "P-294E7C", "pre": 2.0, "impact": 0.0023, "post": 2.002}]}, {"id": 4812786589, "date": "2026-05-01", "created": "2026-05-01T04:32:52.644552Z", "event": "LOHO PICKLEBALL DUPR NO.3-C1", "club": "TYNP Club 桃園市南崁匹克球俱樂部", "venue": "", "source": "CLUB", "win": true, "games": [[11, 6]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.253, "impact": 0.1015, "post": 2.354}, "partner": {"id": "P-77F6EE", "name": "P-77F6EE", "pre": 2.546, "impact": 0.0846, "post": 2.631}, "opps": [{"id": "P-D92603", "name": "P-D92603", "pre": 2.17, "impact": -0.0438, "post": 2.127}, {"id": "P-455576", "name": "P-455576", "pre": 2.718, "impact": -0.0846, "post": 2.633}]}, {"id": 4348049381, "date": "2026-05-01", "created": "2026-05-01T04:32:52.660375Z", "event": "LOHO PICKLEBALL DUPR NO.3-C1", "club": "TYNP Club 桃園市南崁匹克球俱樂部", "venue": "", "source": "CLUB", "win": false, "games": [[6, 11]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.354, "impact": -0.047, "post": 2.307}, "partner": {"id": "P-D92603", "name": "P-D92603", "pre": 2.071, "impact": -0.0208, "post": 2.05}, "opps": [{"id": "P-568CB6", "name": "P-568CB6", "pre": 2.672, "impact": 0.047, "post": 2.719}, {"id": "P-294E7C", "name": "P-294E7C", "pre": 2.028, "impact": 0.0055, "post": 2.034}]}, {"id": 7679979757, "date": "2026-05-01", "created": "2026-05-01T04:32:52.661381Z", "event": "LOHO PICKLEBALL DUPR NO.3-C1", "club": "TYNP Club 桃園市南崁匹克球俱樂部", "venue": "", "source": "CLUB", "win": false, "games": [[8, 11]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.307, "impact": -0.0726, "post": 2.235}, "partner": {"id": "P-568CB6", "name": "P-568CB6", "pre": 2.719, "impact": -0.0726, "post": 2.646}, "opps": [{"id": "P-77F6EE", "name": "P-77F6EE", "pre": 2.631, "impact": 0.0726, "post": 2.704}, {"id": "P-3C5063", "name": "P-3C5063", "pre": 2.0, "impact": 0.0726, "post": 2.073}]}, {"id": 4536810993, "date": "2026-05-09", "created": "2026-05-09T16:25:19.262278Z", "event": "西松DUPR", "club": "Taipei Wolf", "venue": "No. 7號, Lane 325, Jiankang Rd, Songshan District, Taipei City, Taiwan 105", "source": "CLUB", "win": true, "games": [[15, 14]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.235, "impact": 0.0804, "post": 2.315}, "partner": {"id": "P-5B9330", "name": "P-5B9330", "pre": 2.706, "impact": 0.0696, "post": 2.776}, "opps": [{"id": "P-0E125D", "name": "P-0E125D", "pre": 2.532, "impact": -0.0405, "post": 2.491}, {"id": "P-A7E4E1", "name": "P-A7E4E1", "pre": 3.301, "impact": -0.2541, "post": 3.047}]}, {"id": 6464234287, "date": "2026-05-09", "created": "2026-05-09T16:31:12.292711Z", "event": "西松DUPR", "club": "Taipei Wolf", "venue": "No. 7號, Lane 325, Jiankang Rd, Songshan District, Taipei City, Taiwan 105", "source": "CLUB", "win": false, "games": [[12, 15]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.315, "impact": -0.0114, "post": 2.304}, "partner": {"id": "P-419DB0", "name": "P-419DB0", "pre": 2.413, "impact": -0.0406, "post": 2.372}, "opps": [{"id": "P-0E125D", "name": "P-0E125D", "pre": 2.491, "impact": 0.0061, "post": 2.497}, {"id": "P-9C8F69", "name": "P-9C8F69", "pre": 2.343, "impact": 0.0082, "post": 2.351}]}, {"id": 7930539625, "date": "2026-05-09", "created": "2026-05-09T16:37:05.052174Z", "event": "西松DUPR", "club": "Taipei Wolf", "venue": "No. 7號, Lane 325, Jiankang Rd, Songshan District, Taipei City, Taiwan 105", "source": "CLUB", "win": true, "games": [[15, 11]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.304, "impact": 0.0398, "post": 2.344}, "partner": {"id": "P-9C8F69", "name": "P-9C8F69", "pre": 2.351, "impact": 0.0297, "post": 2.381}, "opps": [{"id": "P-0E125D", "name": "P-0E125D", "pre": 2.497, "impact": -0.0224, "post": 2.475}, {"id": "P-419DB0", "name": "P-419DB0", "pre": 2.372, "impact": -0.1272, "post": 2.245}]}, {"id": 7627285500, "date": "2026-05-09", "created": "2026-05-09T16:40:11.454961Z", "event": "西松DUPR", "club": "Taipei Wolf", "venue": "No. 7號, Lane 325, Jiankang Rd, Songshan District, Taipei City, Taiwan 105", "source": "CLUB", "win": true, "games": [[15, 12]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.344, "impact": 0.0317, "post": 2.375}, "partner": {"id": "P-A7E4E1", "name": "P-A7E4E1", "pre": 2.762, "impact": 0.0788, "post": 2.841}, "opps": [{"id": "P-0E125D", "name": "P-0E125D", "pre": 2.475, "impact": -0.0186, "post": 2.456}, {"id": "P-5B9330", "name": "P-5B9330", "pre": 2.861, "impact": -0.0285, "post": 2.833}]}, {"id": 7547517509, "date": "2026-05-09", "created": "2026-05-09T16:43:59.042602Z", "event": "西松DUPR", "club": "Taipei Wolf", "venue": "No. 7號, Lane 325, Jiankang Rd, Songshan District, Taipei City, Taiwan 105", "source": "CLUB", "win": false, "games": [[12, 15]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.375, "impact": 0.0298, "post": 2.405}, "partner": {"id": "P-0E125D", "name": "P-0E125D", "pre": 2.456, "impact": 0.0181, "post": 2.475}, "opps": [{"id": "P-77DCCB", "name": "P-77DCCB", "pre": 2.638, "impact": -0.0249, "post": 2.613}, {"id": "P-775E5B", "name": "P-775E5B", "pre": 2.962, "impact": -0.0656, "post": 2.896}]}, {"id": 7082169842, "date": "2026-05-09", "created": "2026-05-09T16:46:22.336375Z", "event": "西松DUPR", "club": "Taipei Wolf", "venue": "No. 7號, Lane 325, Jiankang Rd, Songshan District, Taipei City, Taiwan 105", "source": "CLUB", "win": false, "games": [[11, 15]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.405, "impact": -0.0002, "post": 2.405}, "partner": {"id": "P-77DCCB", "name": "P-77DCCB", "pre": 2.613, "impact": -0.0002, "post": 2.613}, "opps": [{"id": "P-0E125D", "name": "P-0E125D", "pre": 2.475, "impact": 0.0001, "post": 2.475}, {"id": "P-775E5B", "name": "P-775E5B", "pre": 2.896, "impact": 0.0005, "post": 2.897}]}, {"id": 7387813169, "date": "2026-05-09", "created": "2026-05-09T16:50:12.215226Z", "event": "西松DUPR", "club": "Taipei Wolf", "venue": "No. 7號, Lane 325, Jiankang Rd, Songshan District, Taipei City, Taiwan 105", "source": "CLUB", "win": true, "games": [[15, 10]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.405, "impact": 0.0303, "post": 2.435}, "partner": {"id": "P-5B9330", "name": "P-5B9330", "pre": 2.802, "impact": 0.0279, "post": 2.829}, "opps": [{"id": "P-775E5B", "name": "P-775E5B", "pre": 2.897, "impact": -0.0568, "post": 2.84}, {"id": "P-419DB0", "name": "P-419DB0", "pre": 2.439, "impact": -0.0589, "post": 2.38}]}, {"id": 5601722696, "date": "2026-05-17", "created": "2026-05-17T13:55:04.482163Z", "event": "APT DUPR @板橋新埔 PGC站", "club": "APT-Asia Pickleball Tour 亞洲匹克球賽事聯盟", "venue": "", "source": "CLUB", "win": false, "games": [[13, 15]], "me": {"id": "ME", "name": "Tony Tsai", "pre": null, "impact": null, "post": 2.435}, "partner": null, "opps": [{"id": "P-6B2F73", "name": "P-6B2F73", "pre": null, "impact": null, "post": 2.424}]}, {"id": 5770660049, "date": "2026-05-17", "created": "2026-05-17T13:55:04.529903Z", "event": "APT DUPR @板橋新埔 PGC站", "club": "APT-Asia Pickleball Tour 亞洲匹克球賽事聯盟", "venue": "", "source": "CLUB", "win": false, "games": [[4, 15]], "me": {"id": "ME", "name": "Tony Tsai", "pre": null, "impact": null, "post": 2.435}, "partner": null, "opps": [{"id": "P-1E8D46", "name": "P-1E8D46", "pre": null, "impact": null, "post": 3.15}]}, {"id": 7967654958, "date": "2026-05-17", "created": "2026-05-17T13:55:04.560239Z", "event": "APT DUPR @板橋新埔 PGC站", "club": "APT-Asia Pickleball Tour 亞洲匹克球賽事聯盟", "venue": "", "source": "CLUB", "win": false, "games": [[10, 15]], "me": {"id": "ME", "name": "Tony Tsai", "pre": null, "impact": null, "post": 2.435}, "partner": null, "opps": [{"id": "P-57BDD1", "name": "P-57BDD1", "pre": null, "impact": null, "post": 2.737}]}, {"id": 5982557266, "date": "2026-05-17", "created": "2026-05-17T13:55:04.602975Z", "event": "APT DUPR @板橋新埔 PGC站", "club": "APT-Asia Pickleball Tour 亞洲匹克球賽事聯盟", "venue": "", "source": "CLUB", "win": false, "games": [[3, 15]], "me": {"id": "ME", "name": "Tony Tsai", "pre": null, "impact": null, "post": 2.435}, "partner": null, "opps": [{"id": "P-12AE0F", "name": "P-12AE0F", "pre": null, "impact": null, "post": 3.698}]}, {"id": 5325614843, "date": "2026-05-17", "created": "2026-05-17T13:55:04.630175Z", "event": "APT DUPR @板橋新埔 PGC站", "club": "APT-Asia Pickleball Tour 亞洲匹克球賽事聯盟", "venue": "", "source": "CLUB", "win": false, "games": [[5, 15]], "me": {"id": "ME", "name": "Tony Tsai", "pre": null, "impact": null, "post": 2.435}, "partner": null, "opps": [{"id": "P-863747", "name": "P-863747", "pre": null, "impact": null, "post": 3.663}]}, {"id": 6615031536, "date": "2026-05-30", "created": "2026-05-31T00:29:43.026818Z", "event": "PickleBattle DUPR Game N8", "club": "PickleBattleTW", "venue": "Da’an District, Taipei City, Taiwan 106", "source": "CLUB", "win": false, "games": [[6, 11]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.435, "impact": 0.0329, "post": 2.468}, "partner": {"id": "P-CACDAA", "name": "P-CACDAA", "pre": 2.343, "impact": 0.0227, "post": 2.366}, "opps": [{"id": "P-CE4DC4", "name": "P-CE4DC4", "pre": 3.02, "impact": -0.1109, "post": 2.909}, {"id": "P-FC863F", "name": "P-FC863F", "pre": 3.2, "impact": -0.0756, "post": 3.124}]}, {"id": 7316344527, "date": "2026-05-30", "created": "2026-05-31T00:29:43.324689Z", "event": "PickleBattle DUPR Game N8", "club": "PickleBattleTW", "venue": "Da’an District, Taipei City, Taiwan 106", "source": "CLUB", "win": true, "games": [[11, 2]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.468, "impact": 0.0849, "post": 2.553}, "partner": {"id": "P-CE4DC4", "name": "P-CE4DC4", "pre": 2.909, "impact": 0.2443, "post": 3.153}, "opps": [{"id": "P-FC863F", "name": "P-FC863F", "pre": 3.124, "impact": -0.1783, "post": 2.946}, {"id": "P-CACDAA", "name": "P-CACDAA", "pre": 2.366, "impact": -0.0598, "post": 2.306}]}, {"id": 4738748519, "date": "2026-05-30", "created": "2026-05-31T00:29:43.686457Z", "event": "PickleBattle DUPR Game N8", "club": "PickleBattleTW", "venue": "Da’an District, Taipei City, Taiwan 106", "source": "CLUB", "win": false, "games": [[7, 11]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.553, "impact": -0.026, "post": 2.527}, "partner": {"id": "P-FC863F", "name": "P-FC863F", "pre": 2.946, "impact": -0.0508, "post": 2.895}, "opps": [{"id": "P-CE4DC4", "name": "P-CE4DC4", "pre": 3.153, "impact": 0.0664, "post": 3.219}, {"id": "P-CACDAA", "name": "P-CACDAA", "pre": 2.306, "impact": 0.0187, "post": 2.325}]}, {"id": 6802243029, "date": "2026-05-30", "created": "2026-05-31T00:34:34.022789Z", "event": "PickleBattle DUPR Game N8", "club": "PickleBattleTW", "venue": "Da’an District, Taipei City, Taiwan 106", "source": "CLUB", "win": false, "games": [[1, 11]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.527, "impact": -0.0544, "post": 2.473}, "partner": {"id": "P-CE4DC4", "name": "P-CE4DC4", "pre": 3.219, "impact": -0.1265, "post": 3.093}, "opps": [{"id": "P-DB96CC", "name": "P-DB96CC", "pre": 3.404, "impact": 0.0166, "post": 3.42}, {"id": "P-65077A", "name": "P-65077A", "pre": 3.11, "impact": 0.0525, "post": 3.163}]}, {"id": 4473735611, "date": "2026-05-30", "created": "2026-05-31T00:34:34.325275Z", "event": "PickleBattle DUPR Game N8", "club": "PickleBattleTW", "venue": "Da’an District, Taipei City, Taiwan 106", "source": "CLUB", "win": false, "games": [[2, 11]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.473, "impact": -0.0536, "post": 2.419}, "partner": {"id": "P-DB96CC", "name": "P-DB96CC", "pre": 3.42, "impact": -0.0174, "post": 3.403}, "opps": [{"id": "P-65077A", "name": "P-65077A", "pre": 3.163, "impact": 0.0518, "post": 3.214}, {"id": "P-CE4DC4", "name": "P-CE4DC4", "pre": 3.093, "impact": 0.1155, "post": 3.208}]}, {"id": 8305237402, "date": "2026-05-30", "created": "2026-05-31T00:34:34.643069Z", "event": "PickleBattle DUPR Game N8", "club": "PickleBattleTW", "venue": "Da’an District, Taipei City, Taiwan 106", "source": "CLUB", "win": false, "games": [[4, 11]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.419, "impact": -0.0063, "post": 2.413}, "partner": {"id": "P-65077A", "name": "P-65077A", "pre": 3.214, "impact": -0.0061, "post": 3.208}, "opps": [{"id": "P-DB96CC", "name": "P-DB96CC", "pre": 3.403, "impact": 0.0022, "post": 3.405}, {"id": "P-CE4DC4", "name": "P-CE4DC4", "pre": 3.208, "impact": 0.0127, "post": 3.221}]}, {"id": 7674003128, "date": "2026-05-30", "created": "2026-05-31T00:51:36.110082Z", "event": "PickleBattle DUPR Game N8", "club": "PickleBattleTW", "venue": "Da’an District, Taipei City, Taiwan 106", "source": "CLUB", "win": true, "games": [[11, 6]], "me": {"id": "ME", "name": "Tony Tsai", "pre": null, "impact": null, "post": 2.413}, "partner": null, "opps": [{"id": "P-CACDAA", "name": "P-CACDAA", "pre": null, "impact": null, "post": 2.347}]}, {"id": 7774110761, "date": "2026-05-30", "created": "2026-05-31T00:51:37.259832Z", "event": "PickleBattle DUPR Game N8", "club": "PickleBattleTW", "venue": "Da’an District, Taipei City, Taiwan 106", "source": "CLUB", "win": false, "games": [[10, 11]], "me": {"id": "ME", "name": "Tony Tsai", "pre": null, "impact": null, "post": 2.413}, "partner": null, "opps": [{"id": "P-0024EA", "name": "P-0024EA", "pre": null, "impact": null, "post": 2.298}]}, {"id": 6956320495, "date": "2026-05-30", "created": "2026-05-31T00:51:39.432826Z", "event": "PickleBattle DUPR Game N8", "club": "PickleBattleTW", "venue": "Da’an District, Taipei City, Taiwan 106", "source": "CLUB", "win": true, "games": [[11, 2]], "me": {"id": "ME", "name": "Tony Tsai", "pre": null, "impact": null, "post": 2.413}, "partner": null, "opps": [{"id": "P-24AF4D", "name": "P-24AF4D", "pre": null, "impact": null, "post": 2.659}]}, {"id": 4847385501, "date": "2026-06-05", "created": "2026-06-05T13:44:36.878587Z", "event": "PickleTown Match", "club": "", "venue": "", "source": "PARTNER", "win": false, "games": [[14, 15]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.413, "impact": -0.003, "post": 2.41}, "partner": {"id": "P-EDEF23", "name": "P-EDEF23", "pre": null, "impact": null, "post": 2.391}, "opps": [{"id": "P-95CD76", "name": "P-95CD76", "pre": null, "impact": null, "post": 2.435}, {"id": "P-7537D3", "name": "P-7537D3", "pre": null, "impact": null, "post": 2.435}]}, {"id": 4918927975, "date": "2026-06-05", "created": "2026-06-05T13:45:58.463729Z", "event": "PickleTown Match", "club": "", "venue": "", "source": "PARTNER", "win": false, "games": [[7, 15]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.41, "impact": -0.033, "post": 2.377}, "partner": {"id": "P-1CDA96", "name": "P-1CDA96", "pre": 2.565, "impact": -0.0844, "post": 2.481}, "opps": [{"id": "P-95CD76", "name": "P-95CD76", "pre": 2.435, "impact": 0.2596, "post": 2.694}, {"id": "P-298735", "name": "P-298735", "pre": 2.397, "impact": 0.2596, "post": 2.656}]}, {"id": 5133414285, "date": "2026-06-05", "created": "2026-06-05T13:47:28.882577Z", "event": "PickleTown Match", "club": "", "venue": "", "source": "PARTNER", "win": false, "games": [[14, 15]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.377, "impact": 0.0018, "post": 2.379}, "partner": {"id": "P-7537D3", "name": "P-7537D3", "pre": 2.429, "impact": 0.012, "post": 2.441}, "opps": [{"id": "P-95CD76", "name": "P-95CD76", "pre": 2.694, "impact": -0.012, "post": 2.682}, {"id": "P-EDEF23", "name": "P-EDEF23", "pre": 2.397, "impact": -0.012, "post": 2.385}]}, {"id": 5409334392, "date": "2026-06-05", "created": "2026-06-05T13:48:52.289672Z", "event": "PickleTown Match", "club": "", "venue": "", "source": "PARTNER", "win": false, "games": [[14, 15]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.379, "impact": -0.0022, "post": 2.376}, "partner": {"id": "P-95CD76", "name": "P-95CD76", "pre": 2.682, "impact": -0.0113, "post": 2.671}, "opps": [{"id": "P-1CDA96", "name": "P-1CDA96", "pre": 2.503, "impact": 0.0048, "post": 2.508}, {"id": "P-298735", "name": "P-298735", "pre": 2.594, "impact": 0.0113, "post": 2.605}]}, {"id": 5110754956, "date": "2026-06-05", "created": "2026-06-05T13:49:20.889547Z", "event": "PickleTown Match", "club": "", "venue": "", "source": "PARTNER", "win": true, "games": [[15, 11]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.376, "impact": 0.0083, "post": 2.385}, "partner": {"id": "P-95CD76", "name": "P-95CD76", "pre": 2.671, "impact": 0.0364, "post": 2.707}, "opps": [{"id": "P-7537D3", "name": "P-7537D3", "pre": 2.393, "impact": -0.0364, "post": 2.357}, {"id": "P-EDEF23", "name": "P-EDEF23", "pre": 2.432, "impact": -0.0364, "post": 2.396}]}, {"id": 8306202895, "date": "2026-06-05", "created": "2026-06-05T13:50:16.744892Z", "event": "PickleTown Match", "club": "", "venue": "", "source": "PARTNER", "win": true, "games": [[15, 8]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.385, "impact": 0.0249, "post": 2.41}, "partner": {"id": "P-298735", "name": "P-298735", "pre": 2.803, "impact": 0.0949, "post": 2.898}, "opps": [{"id": "P-95CD76", "name": "P-95CD76", "pre": 2.707, "impact": -0.0949, "post": 2.613}, {"id": "P-1CDA96", "name": "P-1CDA96", "pre": 2.604, "impact": -0.05, "post": 2.554}]}, {"id": 8125454279, "date": "2026-06-20", "created": "2026-06-21T03:54:24.059885Z", "event": "［PGC 三重VIP］6/20 (六) 社交球敘+極速新手體驗班+DUPR積分賽 - A 賽程組", "club": "APT-Asia Pickleball Tour 亞洲匹克球賽事聯盟", "venue": "", "source": "CLUB", "win": true, "games": [[15, 4]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.41, "impact": 0.0584, "post": 2.468}, "partner": {"id": "P-2DEA40", "name": "P-2DEA40", "pre": null, "impact": null, "post": 2.953}, "opps": [{"id": "P-F752F9", "name": "P-F752F9", "pre": 3.2, "impact": -0.1171, "post": 3.083}, {"id": "P-3E9501", "name": "P-3E9501", "pre": null, "impact": null, "post": 2.261}]}, {"id": 6597803401, "date": "2026-06-20", "created": "2026-06-21T03:54:24.148141Z", "event": "［PGC 三重VIP］6/20 (六) 社交球敘+極速新手體驗班+DUPR積分賽 - A 賽程組", "club": "APT-Asia Pickleball Tour 亞洲匹克球賽事聯盟", "venue": "", "source": "CLUB", "win": false, "games": [[12, 15]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.468, "impact": -0.0012, "post": 2.467}, "partner": {"id": "P-091993", "name": "P-091993", "pre": 2.0, "impact": 0.0, "post": 2.0}, "opps": [{"id": "P-8E8097", "name": "P-8E8097", "pre": 2.803, "impact": 0.0114, "post": 2.815}, {"id": "P-3E9501", "name": "P-3E9501", "pre": 2.133, "impact": 0.0091, "post": 2.142}]}, {"id": 8452580943, "date": "2026-06-20", "created": "2026-06-21T03:54:24.162441Z", "event": "［PGC 三重VIP］6/20 (六) 社交球敘+極速新手體驗班+DUPR積分賽 - A 賽程組", "club": "APT-Asia Pickleball Tour 亞洲匹克球賽事聯盟", "venue": "", "source": "CLUB", "win": true, "games": [[15, 0]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.467, "impact": 0.0589, "post": 2.526}, "partner": {"id": "P-F752F9", "name": "P-F752F9", "pre": 3.077, "impact": 0.1014, "post": 3.179}, "opps": [{"id": "P-48ADAA", "name": "P-48ADAA", "pre": 2.246, "impact": -0.1465, "post": 2.099}, {"id": "P-6562E2", "name": "P-6562E2", "pre": 2.556, "impact": -0.478, "post": 2.078}]}, {"id": 4510868986, "date": "2026-06-20", "created": "2026-06-21T03:54:24.190156Z", "event": "［PGC 三重VIP］6/20 (六) 社交球敘+極速新手體驗班+DUPR積分賽 - A 賽程組", "club": "APT-Asia Pickleball Tour 亞洲匹克球賽事聯盟", "venue": "", "source": "CLUB", "win": true, "games": [[15, 13]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.526, "impact": 0.0133, "post": 2.539}, "partner": {"id": "P-48ADAA", "name": "P-48ADAA", "pre": 2.099, "impact": 0.0313, "post": 2.13}, "opps": [{"id": "P-F752F9", "name": "P-F752F9", "pre": 3.179, "impact": -0.0223, "post": 3.156}, {"id": "P-6562E2", "name": "P-6562E2", "pre": 2.078, "impact": -0.0775, "post": 2.0}]}, {"id": 6763029724, "date": "2026-06-20", "created": "2026-06-21T03:54:24.218364Z", "event": "［PGC 三重VIP］6/20 (六) 社交球敘+極速新手體驗班+DUPR積分賽 - A 賽程組", "club": "APT-Asia Pickleball Tour 亞洲匹克球賽事聯盟", "venue": "", "source": "CLUB", "win": false, "games": [[11, 15]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.539, "impact": -0.0003, "post": 2.539}, "partner": {"id": "P-6562E2", "name": "P-6562E2", "pre": 2.0, "impact": 0.0, "post": 2.0}, "opps": [{"id": "P-F752F9", "name": "P-F752F9", "pre": 3.156, "impact": 0.0005, "post": 3.157}, {"id": "P-48ADAA", "name": "P-48ADAA", "pre": 2.13, "impact": 0.0006, "post": 2.131}]}, {"id": 4748706662, "date": "2026-06-20", "created": "2026-06-21T03:54:24.231584Z", "event": "［PGC 三重VIP］6/20 (六) 社交球敘+極速新手體驗班+DUPR積分賽 - A 賽程組", "club": "APT-Asia Pickleball Tour 亞洲匹克球賽事聯盟", "venue": "", "source": "CLUB", "win": false, "games": [[10, 15]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.539, "impact": -0.0029, "post": 2.536}, "partner": {"id": "P-3E9501", "name": "P-3E9501", "pre": 2.0, "impact": 0.0, "post": 2.0}, "opps": [{"id": "P-48ADAA", "name": "P-48ADAA", "pre": 2.131, "impact": 0.0062, "post": 2.137}, {"id": "P-8E8097", "name": "P-8E8097", "pre": 3.173, "impact": 0.016, "post": 3.189}]}, {"id": 6292353413, "date": "2026-06-20", "created": "2026-06-21T03:54:24.262176Z", "event": "［PGC 三重VIP］6/20 (六) 社交球敘+極速新手體驗班+DUPR積分賽 - A 賽程組", "club": "APT-Asia Pickleball Tour 亞洲匹克球賽事聯盟", "venue": "", "source": "CLUB", "win": true, "games": [[15, 5]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.536, "impact": 0.011, "post": 2.547}, "partner": {"id": "P-8E8097", "name": "P-8E8097", "pre": 3.189, "impact": 0.0521, "post": 3.241}, "opps": [{"id": "P-48ADAA", "name": "P-48ADAA", "pre": 2.137, "impact": -0.0227, "post": 2.115}, {"id": "P-3E9501", "name": "P-3E9501", "pre": 2.0, "impact": 0.0, "post": 2.0}]}, {"id": 7317579624, "date": "2026-06-20", "created": "2026-06-21T03:54:32.325468Z", "event": "［PGC 三重VIP］6/20 (六) 社交球敘+極速新手體驗班+DUPR積分賽 - 第二階段", "club": "APT-Asia Pickleball Tour 亞洲匹克球賽事聯盟", "venue": "", "source": "CLUB", "win": false, "games": [[11, 15]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.547, "impact": -0.0006, "post": 2.546}, "partner": {"id": "P-6562E2", "name": "P-6562E2", "pre": 2.02, "impact": -0.0021, "post": 2.018}, "opps": [{"id": "P-F752F9", "name": "P-F752F9", "pre": 3.172, "impact": 0.0009, "post": 3.173}, {"id": "P-48ADAA", "name": "P-48ADAA", "pre": 2.115, "impact": 0.0012, "post": 2.116}]}, {"id": 6360316923, "date": "2026-07-23", "created": "2026-07-23T13:22:53.426464Z", "event": "PickleTown Match", "club": "", "venue": "", "source": "PARTNER", "win": false, "games": [[4, 15]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.546, "impact": -0.0481, "post": 2.498}, "partner": {"id": "P-95F78F", "name": "P-95F78F", "pre": 2.824, "impact": -0.1376, "post": 2.686}, "opps": [{"id": "P-891FD3", "name": "P-891FD3", "pre": 2.661, "impact": 0.2245, "post": 2.886}, {"id": "P-E58AC2", "name": "P-E58AC2", "pre": 2.189, "impact": 0.1499, "post": 2.339}]}, {"id": 5089945757, "date": "2026-07-23", "created": "2026-07-23T13:24:16.573898Z", "event": "PickleTown Match", "club": "", "venue": "", "source": "PARTNER", "win": false, "games": [[14, 15]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.498, "impact": -0.0008, "post": 2.497}, "partner": {"id": "P-96F8DD", "name": "P-96F8DD", "pre": 2.681, "impact": -0.0005, "post": 2.68}, "opps": [{"id": "P-E58AC2", "name": "P-E58AC2", "pre": 2.339, "impact": 0.0024, "post": 2.341}, {"id": "P-F3F20E", "name": "P-F3F20E", "pre": 2.952, "impact": 0.0007, "post": 2.953}]}, {"id": 5037604780, "date": "2026-07-23", "created": "2026-07-23T13:24:42.329255Z", "event": "PickleTown Match", "club": "", "venue": "", "source": "PARTNER", "win": true, "games": [[15, 8]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.497, "impact": 0.0283, "post": 2.525}, "partner": {"id": "P-891FD3", "name": "P-891FD3", "pre": 2.786, "impact": 0.1031, "post": 2.889}, "opps": [{"id": "P-4891B1", "name": "P-4891B1", "pre": 2.941, "impact": -0.0767, "post": 2.864}, {"id": "P-F3F20E", "name": "P-F3F20E", "pre": 2.953, "impact": -0.025, "post": 2.928}]}, {"id": 4300121705, "date": "2026-07-23", "created": "2026-07-23T13:26:26.077984Z", "event": "PickleTown Match", "club": "", "venue": "", "source": "PARTNER", "win": false, "games": [[7, 15]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.525, "impact": -0.015, "post": 2.51}, "partner": {"id": "P-A62EA0", "name": "P-A62EA0", "pre": 2.412, "impact": -0.1018, "post": 2.31}, "opps": [{"id": "P-891FD3", "name": "P-891FD3", "pre": 2.889, "impact": 0.0499, "post": 2.939}, {"id": "P-96F8DD", "name": "P-96F8DD", "pre": 2.676, "impact": 0.0086, "post": 2.684}]}, {"id": 7720191488, "date": "2026-07-23", "created": "2026-07-23T13:54:39.03021Z", "event": "PickleTown Match", "club": "", "venue": "", "source": "PARTNER", "win": true, "games": [[15, 10]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.51, "impact": 0.008, "post": 2.518}, "partner": {"id": "P-F3F20E", "name": "P-F3F20E", "pre": 2.934, "impact": 0.0071, "post": 2.941}, "opps": [{"id": "P-A62EA0", "name": "P-A62EA0", "pre": 2.31, "impact": -0.0452, "post": 2.265}, {"id": "P-95F78F", "name": "P-95F78F", "pre": 2.788, "impact": -0.0182, "post": 2.77}]}, {"id": 5721050183, "date": "2026-07-23", "created": "2026-07-23T13:55:44.734492Z", "event": "PickleTown Match", "club": "", "venue": "", "source": "PARTNER", "win": false, "games": [[12, 15]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.518, "impact": -0.0048, "post": 2.514}, "partner": {"id": "P-4891B1", "name": "P-4891B1", "pre": 2.795, "impact": -0.0112, "post": 2.784}, "opps": [{"id": "P-96F8DD", "name": "P-96F8DD", "pre": 2.697, "impact": 0.0029, "post": 2.7}, {"id": "P-95F78F", "name": "P-95F78F", "pre": 2.77, "impact": 0.0105, "post": 2.78}]}, {"id": 7528433261, "date": "2026-07-23", "created": "2026-07-23T14:01:54.852076Z", "event": "PickleTown Match", "club": "", "venue": "", "source": "PARTNER", "win": true, "games": [[15, 10]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.514, "impact": 0.0134, "post": 2.527}, "partner": {"id": "P-E58AC2", "name": "P-E58AC2", "pre": 2.424, "impact": 0.0294, "post": 2.453}, "opps": [{"id": "P-A62EA0", "name": "P-A62EA0", "pre": 2.321, "impact": -0.0577, "post": 2.264}, {"id": "P-4891B1", "name": "P-4891B1", "pre": 2.784, "impact": -0.0296, "post": 2.754}]}, {"id": 4367046894, "date": "2026-07-26", "created": "2026-07-26T04:39:24.898313Z", "event": "打匹克球上癮的人們", "club": "打匹克球上癮的人們", "venue": "Taipei City, Taiwan", "source": "CLUB", "win": false, "games": [[8, 11]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.527, "impact": 0.0006, "post": 2.528}, "partner": {"id": "P-C4CDBF", "name": "P-C4CDBF", "pre": null, "impact": null, "post": 2.535}, "opps": [{"id": "P-B0101B", "name": "P-B0101B", "pre": 2.792, "impact": -0.0012, "post": 2.791}, {"id": "P-5B6B11", "name": "P-5B6B11", "pre": null, "impact": null, "post": 2.652}]}, {"id": 7732409154, "date": "2026-07-26", "created": "2026-07-26T04:39:26.360325Z", "event": "打匹克球上癮的人們", "club": "打匹克球上癮的人們", "venue": "Taipei City, Taiwan", "source": "CLUB", "win": false, "games": [[7, 11]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.528, "impact": 0.0086, "post": 2.536}, "partner": {"id": "P-F711B3", "name": "P-F711B3", "pre": 2.527, "impact": 0.114, "post": 2.642}, "opps": [{"id": "P-34B400", "name": "P-34B400", "pre": 3.453, "impact": -0.114, "post": 3.339}, {"id": "P-5B6B11", "name": "P-5B6B11", "pre": 2.652, "impact": -0.114, "post": 2.538}]}, {"id": 7160032409, "date": "2026-07-26", "created": "2026-07-26T04:39:27.856107Z", "event": "打匹克球上癮的人們", "club": "打匹克球上癮的人們", "venue": "Taipei City, Taiwan", "source": "CLUB", "win": false, "games": [[9, 11]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.536, "impact": -0.0096, "post": 2.527}, "partner": {"id": "P-34B400", "name": "P-34B400", "pre": 3.339, "impact": -0.1051, "post": 3.234}, "opps": [{"id": "P-BE7EB3", "name": "P-BE7EB3", "pre": 2.737, "impact": 0.0128, "post": 2.749}, {"id": "P-858799", "name": "P-858799", "pre": 2.877, "impact": 0.1051, "post": 2.982}]}, {"id": 8186807105, "date": "2026-07-26", "created": "2026-07-26T04:39:29.096178Z", "event": "打匹克球上癮的人們", "club": "打匹克球上癮的人們", "venue": "Taipei City, Taiwan", "source": "CLUB", "win": true, "games": [[11, 2]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.527, "impact": 0.037, "post": 2.564}, "partner": {"id": "P-63C297", "name": "P-63C297", "pre": 2.856, "impact": 0.3137, "post": 3.169}, "opps": [{"id": "P-C4CDBF", "name": "P-C4CDBF", "pre": 2.328, "impact": -0.3137, "post": 2.014}, {"id": "P-493546", "name": "P-493546", "pre": 3.441, "impact": -0.3137, "post": 3.127}]}, {"id": 7835844625, "date": "2026-07-26", "created": "2026-07-26T04:39:29.797579Z", "event": "打匹克球上癮的人們", "club": "打匹克球上癮的人們", "venue": "Taipei City, Taiwan", "source": "CLUB", "win": false, "games": [[10, 11]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.564, "impact": 0.0129, "post": 2.577}, "partner": {"id": "P-BE7EB3", "name": "P-BE7EB3", "pre": 2.784, "impact": 0.0168, "post": 2.801}, "opps": [{"id": "P-63C297", "name": "P-63C297", "pre": 3.169, "impact": -0.0898, "post": 3.079}, {"id": "P-5B6B11", "name": "P-5B6B11", "pre": 2.959, "impact": -0.0898, "post": 2.869}]}, {"id": 7765017428, "date": "2026-07-26", "created": "2026-07-26T04:39:30.756123Z", "event": "打匹克球上癮的人們", "club": "打匹克球上癮的人們", "venue": "Taipei City, Taiwan", "source": "CLUB", "win": false, "games": [[8, 11]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.577, "impact": -0.009, "post": 2.568}, "partner": {"id": "P-493546", "name": "P-493546", "pre": 3.075, "impact": -0.0538, "post": 3.021}, "opps": [{"id": "P-BE7EB3", "name": "P-BE7EB3", "pre": 2.801, "impact": 0.0117, "post": 2.813}, {"id": "P-F711B3", "name": "P-F711B3", "pre": 2.755, "impact": 0.0538, "post": 2.809}]}, {"id": 6693098115, "date": "2026-07-26", "created": "2026-07-26T04:39:32.150861Z", "event": "打匹克球上癮的人們", "club": "打匹克球上癮的人們", "venue": "Taipei City, Taiwan", "source": "CLUB", "win": true, "games": [[11, 7]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.568, "impact": -0.0012, "post": 2.566}, "partner": {"id": "P-858799", "name": "P-858799", "pre": 2.879, "impact": -0.0065, "post": 2.872}, "opps": [{"id": "P-C4CDBF", "name": "P-C4CDBF", "pre": 2.157, "impact": 0.0065, "post": 2.164}, {"id": "P-F93ED7", "name": "P-F93ED7", "pre": 2.702, "impact": 0.0029, "post": 2.704}]}, {"id": 7052835899, "date": "2026-08-30", "created": "2026-08-30T01:31:50.870594Z", "event": "早起單打dupr", "club": "", "venue": "Xinzhuang Village, Zhongshan District, Taipei City, Taiwan 104", "source": "DUPR", "win": true, "games": [[11, 0], [11, 7]], "me": {"id": "ME", "name": "Tony Tsai", "pre": null, "impact": null, "post": 2.566}, "partner": null, "opps": [{"id": "P-B8EBD6", "name": "P-B8EBD6", "pre": null, "impact": null, "post": 2.251}]}, {"id": 6564899122, "date": "2026-09-25", "created": "2026-10-05T09:34:05.413397Z", "event": "Waaki MiLP 2026", "club": "Waaki Sport", "venue": "Lala dink", "source": "CLUB", "win": true, "games": [[21, 19]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.566, "impact": 0.0123, "post": 2.579}, "partner": {"id": "P-03CE93", "name": "P-03CE93", "pre": null, "impact": null, "post": 2.716}, "opps": [{"id": "P-37AC13", "name": "P-37AC13", "pre": 3.149, "impact": -0.0065, "post": 3.142}, {"id": "P-DA9F7A", "name": "P-DA9F7A", "pre": 2.79, "impact": -0.0065, "post": 2.784}]}, {"id": 8071558798, "date": "2026-09-25", "created": "2026-10-05T09:34:05.415618Z", "event": "Waaki MiLP 2026", "club": "Waaki Sport", "venue": "Lala dink", "source": "CLUB", "win": false, "games": [[13, 21]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.579, "impact": 0.0024, "post": 2.581}, "partner": {"id": "P-1F4DD4", "name": "P-1F4DD4", "pre": 2.031, "impact": 0.0096, "post": 2.041}, "opps": [{"id": "P-37AC13", "name": "P-37AC13", "pre": 3.142, "impact": -0.0013, "post": 3.141}, {"id": "P-12EEBA", "name": "P-12EEBA", "pre": 2.853, "impact": -0.0048, "post": 2.848}]}, {"id": 4544123416, "date": "2026-09-25", "created": "2026-10-05T09:34:05.864463Z", "event": "Waaki MiLP 2026", "club": "Waaki Sport", "venue": "Lala dink", "source": "CLUB", "win": false, "games": [[15, 21]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.581, "impact": -0.0053, "post": 2.576}, "partner": {"id": "P-03CE93", "name": "P-03CE93", "pre": 2.546, "impact": -0.0555, "post": 2.49}, "opps": [{"id": "P-6917C2", "name": "P-6917C2", "pre": 2.676, "impact": 0.0555, "post": 2.732}, {"id": "P-563EEA", "name": "P-563EEA", "pre": 2.759, "impact": 0.0555, "post": 2.815}]}, {"id": 6202704403, "date": "2026-09-25", "created": "2026-10-05T09:34:05.870193Z", "event": "Waaki MiLP 2026", "club": "Waaki Sport", "venue": "Lala dink", "source": "CLUB", "win": false, "games": [[12, 21]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.576, "impact": -0.0084, "post": 2.567}, "partner": {"id": "P-1F4DD4", "name": "P-1F4DD4", "pre": 2.098, "impact": -0.0279, "post": 2.07}, "opps": [{"id": "P-6917C2", "name": "P-6917C2", "pre": 2.732, "impact": 0.0672, "post": 2.799}, {"id": "P-4F279D", "name": "P-4F279D", "pre": 2.49, "impact": 0.0897, "post": 2.58}]}, {"id": 6848290292, "date": "2026-10-17", "created": "2026-10-20T21:14:52.344543Z", "event": "TMLP-New Taipei City-B1-8+3.5 MD", "club": "TMLP 台灣職業匹克球大聯盟", "venue": "New Taipei Municipal Linkou Senior High School", "source": "CLUB", "win": false, "games": [[5, 15]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.567, "impact": -0.0125, "post": 2.555}, "partner": {"id": "P-85490D", "name": "P-85490D", "pre": 3.114, "impact": -0.0196, "post": 3.094}, "opps": [{"id": "P-380566", "name": "P-380566", "pre": 3.721, "impact": 0.0206, "post": 3.742}, {"id": "P-F6D9E7", "name": "P-F6D9E7", "pre": 3.451, "impact": 0.0089, "post": 3.46}]}, {"id": 5450162434, "date": "2026-10-17", "created": "2026-10-20T21:14:52.683427Z", "event": "TMLP-New Taipei City-B1-8+3.5 MD", "club": "TMLP 台灣職業匹克球大聯盟", "venue": "New Taipei Municipal Linkou Senior High School", "source": "CLUB", "win": false, "games": [[5, 15]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.555, "impact": -0.0032, "post": 2.552}, "partner": {"id": "P-85490D", "name": "P-85490D", "pre": 3.094, "impact": -0.0048, "post": 3.089}, "opps": [{"id": "P-9B85DE", "name": "P-9B85DE", "pre": 3.922, "impact": 0.0091, "post": 3.931}, {"id": "P-82EC86", "name": "P-82EC86", "pre": 3.96, "impact": 0.0093, "post": 3.969}]}, {"id": 6276138420, "date": "2026-10-17", "created": "2026-10-20T21:14:52.918049Z", "event": "TMLP-New Taipei City-B1-8+3.5 MD", "club": "TMLP 台灣職業匹克球大聯盟", "venue": "New Taipei Municipal Linkou Senior High School", "source": "CLUB", "win": false, "games": [[6, 15]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.552, "impact": -0.0135, "post": 2.538}, "partner": {"id": "P-85490D", "name": "P-85490D", "pre": 3.089, "impact": -0.0203, "post": 3.069}, "opps": [{"id": "P-3775A5", "name": "P-3775A5", "pre": 3.29, "impact": 0.0794, "post": 3.37}, {"id": "P-9B42B7", "name": "P-9B42B7", "pre": 3.29, "impact": 0.0794, "post": 3.37}]}, {"id": 7210279100, "date": "2026-10-25", "created": "2026-10-25T08:03:59.539478Z", "event": "Taipei Pickleball Association TPEPA 台北市匹克球協會", "club": "Taipei Traveling Picklers", "venue": "Shipai Junior High School, Section 1, Shipai Road, Jili Village, Beitou District, Taipei City, Taiwan", "source": "CLUB", "win": true, "games": [[11, 6]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.538, "impact": 0.0048, "post": 2.543}, "partner": {"id": "P-094470", "name": "P-094470", "pre": 2.458, "impact": 0.0169, "post": 2.475}, "opps": [{"id": "P-DB1A67", "name": "P-DB1A67", "pre": 2.197, "impact": -0.0038, "post": 2.194}, {"id": "P-EDE8C0", "name": "P-EDE8C0", "pre": 2.312, "impact": -0.0237, "post": 2.288}]}, {"id": 8142248986, "date": "2026-10-25", "created": "2026-10-25T08:03:59.893527Z", "event": "Taipei Pickleball Association TPEPA 台北市匹克球協會", "club": "Taipei Traveling Picklers", "venue": "Shipai Junior High School, Section 1, Shipai Road, Jili Village, Beitou District, Taipei City, Taiwan", "source": "CLUB", "win": true, "games": [[11, 7]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.543, "impact": 0.0127, "post": 2.556}, "partner": {"id": "P-DB1A67", "name": "P-DB1A67", "pre": 2.194, "impact": 0.0103, "post": 2.204}, "opps": [{"id": "P-094470", "name": "P-094470", "pre": 2.475, "impact": -0.0414, "post": 2.433}, {"id": "P-EDE8C0", "name": "P-EDE8C0", "pre": 2.288, "impact": -0.0557, "post": 2.233}]}, {"id": 5193648945, "date": "2026-10-25", "created": "2026-10-25T08:04:00.302653Z", "event": "Taipei Pickleball Association TPEPA 台北市匹克球協會", "club": "Taipei Traveling Picklers", "venue": "Shipai Junior High School, Section 1, Shipai Road, Jili Village, Beitou District, Taipei City, Taiwan", "source": "CLUB", "win": true, "games": [[11, 6]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.556, "impact": 0.0121, "post": 2.568}, "partner": {"id": "P-EDE8C0", "name": "P-EDE8C0", "pre": 2.233, "impact": 0.048, "post": 2.281}, "opps": [{"id": "P-094470", "name": "P-094470", "pre": 2.433, "impact": -0.0369, "post": 2.397}, {"id": "P-DB1A67", "name": "P-DB1A67", "pre": 2.204, "impact": -0.0099, "post": 2.194}]}, {"id": 5590321766, "date": "2026-10-25", "created": "2026-10-25T08:15:05.163673Z", "event": "Taipei Pickleball Association TPEPA 台北市匹克球協會", "club": "Taipei Traveling Picklers", "venue": "Shipai Junior High School, Section 1, Shipai Road, Jili Village, Beitou District, Taipei City, Taiwan", "source": "CLUB", "win": true, "games": [[11, 3]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.568, "impact": 0.0143, "post": 2.582}, "partner": {"id": "P-A0DAD1", "name": "P-A0DAD1", "pre": 2.357, "impact": 0.0186, "post": 2.376}, "opps": [{"id": "P-5B67ED", "name": "P-5B67ED", "pre": 2.221, "impact": -0.1172, "post": 2.104}, {"id": "P-C34F25", "name": "P-C34F25", "pre": 2.027, "impact": -0.0272, "post": 2.0}]}, {"id": 5568144888, "date": "2026-10-25", "created": "2026-10-25T07:41:24.680847Z", "event": "Taipei Pickleball Association TPEPA 台北市匹克球協會", "club": "Taipei Traveling Picklers", "venue": "Shipai Junior High School, Section 1, Shipai Road, Jili Village, Beitou District, Taipei City, Taiwan", "source": "CLUB", "win": true, "games": [[11, 10]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.582, "impact": -0.0049, "post": 2.577}, "partner": {"id": "P-4526CB", "name": "P-4526CB", "pre": 2.509, "impact": -0.0032, "post": 2.505}, "opps": [{"id": "P-094470", "name": "P-094470", "pre": 2.375, "impact": 0.0175, "post": 2.393}, {"id": "P-A0DAD1", "name": "P-A0DAD1", "pre": 2.384, "impact": 0.0065, "post": 2.39}]}, {"id": 5138421504, "date": "2026-10-25", "created": "2026-10-25T07:41:25.083772Z", "event": "Taipei Pickleball Association TPEPA 台北市匹克球協會", "club": "Taipei Traveling Picklers", "venue": "Shipai Junior High School, Section 1, Shipai Road, Jili Village, Beitou District, Taipei City, Taiwan", "source": "CLUB", "win": true, "games": [[11, 7]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.577, "impact": 0.0036, "post": 2.581}, "partner": {"id": "P-094470", "name": "P-094470", "pre": 2.393, "impact": 0.0121, "post": 2.405}, "opps": [{"id": "P-EDE8C0", "name": "P-EDE8C0", "pre": 2.239, "impact": -0.018, "post": 2.221}, {"id": "P-A0DAD1", "name": "P-A0DAD1", "pre": 2.39, "impact": -0.0048, "post": 2.385}]}, {"id": 6258263529, "date": "2026-10-25", "created": "2026-10-25T07:41:25.421196Z", "event": "Taipei Pickleball Association TPEPA 台北市匹克球協會", "club": "Taipei Traveling Picklers", "venue": "Shipai Junior High School, Section 1, Shipai Road, Jili Village, Beitou District, Taipei City, Taiwan", "source": "CLUB", "win": true, "games": [[11, 8]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.581, "impact": 0.0005, "post": 2.581}, "partner": {"id": "P-A0DAD1", "name": "P-A0DAD1", "pre": 2.385, "impact": 0.0007, "post": 2.386}, "opps": [{"id": "P-EDE8C0", "name": "P-EDE8C0", "pre": 2.221, "impact": -0.0023, "post": 2.219}, {"id": "P-094470", "name": "P-094470", "pre": 2.405, "impact": -0.0016, "post": 2.403}]}, {"id": 7539865342, "date": "2026-10-25", "created": "2026-10-25T12:17:27.491978Z", "event": "Taipei Pickleball Association TPEPA 台北市匹克球協會", "club": "Taipei Pickleball Association TPEPA 台北市匹克球協會", "venue": "Shipai Junior High School, Section 1, Shipai Road, Beitou District, Taipei City, Taiwan", "source": "CLUB", "win": true, "games": [[11, 0]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.581, "impact": 0.038, "post": 2.619}, "partner": {"id": "P-EDE8C0", "name": "P-EDE8C0", "pre": 2.219, "impact": 0.155, "post": 2.374}, "opps": [{"id": "P-C34F25", "name": "P-C34F25", "pre": 2.0, "impact": 0.0, "post": 2.0}, {"id": "P-094470", "name": "P-094470", "pre": 2.403, "impact": -0.1122, "post": 2.291}]}, {"id": 7102444084, "date": "2026-10-25", "created": "2026-10-25T12:17:27.862023Z", "event": "Taipei Pickleball Association TPEPA 台北市匹克球協會", "club": "Taipei Pickleball Association TPEPA 台北市匹克球協會", "venue": "Shipai Junior High School, Section 1, Shipai Road, Beitou District, Taipei City, Taiwan", "source": "CLUB", "win": true, "games": [[11, 10]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.619, "impact": 0.0033, "post": 2.623}, "partner": {"id": "P-C34F25", "name": "P-C34F25", "pre": 2.0, "impact": 0.0077, "post": 2.008}, "opps": [{"id": "P-094470", "name": "P-094470", "pre": 2.291, "impact": -0.0093, "post": 2.281}, {"id": "P-A0DAD1", "name": "P-A0DAD1", "pre": 2.386, "impact": -0.0044, "post": 2.382}]}, {"id": 6987645125, "date": "2026-10-25", "created": "2026-10-25T12:20:23.467366Z", "event": "Taipei Pickleball Association TPEPA 台北市匹克球協會", "club": "Taipei Pickleball Association TPEPA 台北市匹克球協會", "venue": "Shipai Junior High School, Section 1, Shipai Road, Beitou District, Taipei City, Taiwan", "source": "CLUB", "win": true, "games": [[11, 4]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.623, "impact": 0.0091, "post": 2.632}, "partner": {"id": "P-094470", "name": "P-094470", "pre": 2.281, "impact": 0.0245, "post": 2.306}, "opps": [{"id": "P-C34F25", "name": "P-C34F25", "pre": 2.008, "impact": -0.0077, "post": 2.0}, {"id": "P-5B67ED", "name": "P-5B67ED", "pre": 2.293, "impact": -0.0504, "post": 2.242}]}, {"id": 6885316138, "date": "2026-11-07", "created": "2026-11-08T07:58:42.782419Z", "event": "XPORTS PickleBall Club", "club": "XPORTS PickleBall Club", "venue": "New Taipei City, Taiwan", "source": "CLUB", "win": false, "games": [[8, 11]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.632, "impact": -0.0099, "post": 2.622}, "partner": {"id": "P-85490D", "name": "P-85490D", "pre": 3.069, "impact": -0.0136, "post": 3.055}, "opps": [{"id": "P-630E3E", "name": "P-630E3E", "pre": 2.59, "impact": 0.0247, "post": 2.614}, {"id": "P-44A1DF", "name": "P-44A1DF", "pre": null, "impact": null, "post": 2.652}]}, {"id": 4833439598, "date": "2026-11-07", "created": "2026-11-08T07:58:43.163929Z", "event": "XPORTS PickleBall Club", "club": "XPORTS PickleBall Club", "venue": "New Taipei City, Taiwan", "source": "CLUB", "win": false, "games": [[5, 11]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.622, "impact": -0.0089, "post": 2.613}, "partner": {"id": "P-3760B6", "name": "P-3760B6", "pre": 2.55, "impact": -0.0089, "post": 2.541}, "opps": [{"id": "P-44A1DF", "name": "P-44A1DF", "pre": 2.652, "impact": 0.0558, "post": 2.707}, {"id": "P-57C4A9", "name": "P-57C4A9", "pre": 2.747, "impact": 0.0089, "post": 2.756}]}, {"id": 6352192143, "date": "2026-11-07", "created": "2026-11-08T07:58:43.864159Z", "event": "XPORTS PickleBall Club", "club": "XPORTS PickleBall Club", "venue": "New Taipei City, Taiwan", "source": "CLUB", "win": true, "games": [[11, 4]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.613, "impact": 0.0082, "post": 2.621}, "partner": {"id": "P-85BAD8", "name": "P-85BAD8", "pre": 3.533, "impact": 0.0411, "post": 3.574}, "opps": [{"id": "P-3760B6", "name": "P-3760B6", "pre": 2.541, "impact": -0.0082, "post": 2.533}, {"id": "P-85490D", "name": "P-85490D", "pre": 3.029, "impact": -0.0101, "post": 3.019}]}, {"id": 4489139065, "date": "2026-11-07", "created": "2026-11-08T07:58:44.597121Z", "event": "XPORTS PickleBall Club", "club": "XPORTS PickleBall Club", "venue": "New Taipei City, Taiwan", "source": "CLUB", "win": false, "games": [[1, 11]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.621, "impact": 0.0, "post": 2.621}, "partner": {"id": "P-44A1DF", "name": "P-44A1DF", "pre": 2.773, "impact": 0.0, "post": 2.773}, "opps": [{"id": "P-85BAD8", "name": "P-85BAD8", "pre": 3.574, "impact": 0.0, "post": 3.574}, {"id": "P-0497ED", "name": "P-0497ED", "pre": 3.12, "impact": 0.0, "post": 3.12}]}, {"id": 6488759817, "date": "2026-11-07", "created": "2026-11-08T07:58:45.331202Z", "event": "XPORTS PickleBall Club", "club": "XPORTS PickleBall Club", "venue": "New Taipei City, Taiwan", "source": "CLUB", "win": true, "games": [[12, 10]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.621, "impact": 0.0062, "post": 2.627}, "partner": {"id": "P-630E3E", "name": "P-630E3E", "pre": 2.665, "impact": 0.0111, "post": 2.676}, "opps": [{"id": "P-0497ED", "name": "P-0497ED", "pre": 3.12, "impact": -0.0313, "post": 3.089}, {"id": "P-3760B6", "name": "P-3760B6", "pre": 2.519, "impact": -0.0062, "post": 2.513}]}, {"id": 8232921431, "date": "2026-11-07", "created": "2026-11-08T07:58:46.031484Z", "event": "XPORTS PickleBall Club", "club": "XPORTS PickleBall Club", "venue": "New Taipei City, Taiwan", "source": "CLUB", "win": true, "games": [[11, 9]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.627, "impact": 0.0113, "post": 2.639}, "partner": {"id": "P-57C4A9", "name": "P-57C4A9", "pre": 2.714, "impact": 0.0113, "post": 2.725}, "opps": [{"id": "P-630E3E", "name": "P-630E3E", "pre": 2.676, "impact": -0.0189, "post": 2.657}, {"id": "P-85BAD8", "name": "P-85BAD8", "pre": 3.506, "impact": -0.0356, "post": 3.471}]}, {"id": 6417308729, "date": "2026-11-07", "created": "2026-11-08T07:58:47.397357Z", "event": "XPORTS PickleBall Club", "club": "XPORTS PickleBall Club", "venue": "New Taipei City, Taiwan", "source": "CLUB", "win": true, "games": [[11, 8]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.639, "impact": 0.005, "post": 2.644}, "partner": {"id": "P-0497ED", "name": "P-0497ED", "pre": 3.115, "impact": 0.0181, "post": 3.133}, "opps": [{"id": "P-85490D", "name": "P-85490D", "pre": 3.062, "impact": -0.0052, "post": 3.057}, {"id": "P-57C4A9", "name": "P-57C4A9", "pre": 2.725, "impact": -0.005, "post": 2.72}]}, {"id": 5454550427, "date": "2026-11-20", "created": "2026-11-20T14:04:59.149878Z", "event": "PickleTown Match", "club": "", "venue": "DOPE 水獺綠洲匹克球俱樂部", "source": "PARTNER", "win": true, "games": [[15, 12]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.644, "impact": 0.0077, "post": 2.651}, "partner": {"id": "P-207F6F", "name": "P-207F6F", "pre": 2.706, "impact": 0.0086, "post": 2.715}, "opps": [{"id": "P-7B18CC", "name": "P-7B18CC", "pre": 2.799, "impact": -0.0077, "post": 2.792}, {"id": "P-55E40C", "name": "P-55E40C", "pre": 2.653, "impact": -0.015, "post": 2.638}]}, {"id": 5289542591, "date": "2026-11-20", "created": "2026-11-20T14:04:59.817845Z", "event": "PickleTown Match", "club": "", "venue": "DOPE 水獺綠洲匹克球俱樂部", "source": "PARTNER", "win": true, "games": [[15, 10]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.651, "impact": 0.0144, "post": 2.666}, "partner": {"id": "P-2AD765", "name": "P-2AD765", "pre": 2.923, "impact": 0.0144, "post": 2.937}, "opps": [{"id": "P-7B18CC", "name": "P-7B18CC", "pre": 2.79, "impact": -0.0144, "post": 2.775}, {"id": "P-3AFADA", "name": "P-3AFADA", "pre": 3.023, "impact": -0.0144, "post": 3.008}]}, {"id": 5186149392, "date": "2026-11-20", "created": "2026-11-20T14:04:59.831306Z", "event": "PickleTown Match", "club": "", "venue": "DOPE 水獺綠洲匹克球俱樂部", "source": "PARTNER", "win": false, "games": [[11, 15]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.666, "impact": -0.0037, "post": 2.662}, "partner": {"id": "P-23336F", "name": "P-23336F", "pre": 2.501, "impact": -0.0038, "post": 2.497}, "opps": [{"id": "P-3AFADA", "name": "P-3AFADA", "pre": 3.008, "impact": 0.0037, "post": 3.012}, {"id": "P-207F6F", "name": "P-207F6F", "pre": 2.715, "impact": 0.0039, "post": 2.719}]}, {"id": 4380920344, "date": "2026-11-20", "created": "2026-11-20T14:04:59.830232Z", "event": "PickleTown Match", "club": "", "venue": "DOPE 水獺綠洲匹克球俱樂部", "source": "PARTNER", "win": true, "games": [[15, 7]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.662, "impact": 0.0166, "post": 2.679}, "partner": {"id": "P-3AFADA", "name": "P-3AFADA", "pre": 3.018, "impact": 0.0166, "post": 3.035}, "opps": [{"id": "P-291DDE", "name": "P-291DDE", "pre": 2.508, "impact": -0.0166, "post": 2.491}, {"id": "P-55E40C", "name": "P-55E40C", "pre": 2.646, "impact": -0.0261, "post": 2.62}]}, {"id": 4617336784, "date": "2026-11-20", "created": "2026-11-20T14:04:59.85135Z", "event": "PickleTown Match", "club": "", "venue": "DOPE 水獺綠洲匹克球俱樂部", "source": "PARTNER", "win": true, "games": [[15, 8]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.679, "impact": 0.0196, "post": 2.699}, "partner": {"id": "P-55E40C", "name": "P-55E40C", "pre": 2.624, "impact": 0.026, "post": 2.649}, "opps": [{"id": "P-2AD765", "name": "P-2AD765", "pre": 2.92, "impact": -0.0196, "post": 2.9}, {"id": "P-23336F", "name": "P-23336F", "pre": 2.514, "impact": -0.0196, "post": 2.495}]}, {"id": 4651575954, "date": "2026-11-20", "created": "2026-11-20T14:04:59.846735Z", "event": "PickleTown Match", "club": "", "venue": "DOPE 水獺綠洲匹克球俱樂部", "source": "PARTNER", "win": false, "games": [[13, 15]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.699, "impact": -0.009, "post": 2.69}, "partner": {"id": "P-7B18CC", "name": "P-7B18CC", "pre": 2.756, "impact": -0.009, "post": 2.747}, "opps": [{"id": "P-291DDE", "name": "P-291DDE", "pre": 2.492, "impact": 0.009, "post": 2.501}, {"id": "P-23336F", "name": "P-23336F", "pre": 2.495, "impact": 0.009, "post": 2.504}]}, {"id": 8217709254, "date": "2026-11-20", "created": "2026-11-20T14:04:59.85635Z", "event": "PickleTown Match", "club": "", "venue": "DOPE 水獺綠洲匹克球俱樂部", "source": "PARTNER", "win": false, "games": [[13, 15]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.679, "impact": 0.0005, "post": 2.679}, "partner": {"id": "P-291DDE", "name": "P-291DDE", "pre": 2.491, "impact": 0.0005, "post": 2.492}, "opps": [{"id": "P-2AD765", "name": "P-2AD765", "pre": 2.917, "impact": -0.0005, "post": 2.917}, {"id": "P-207F6F", "name": "P-207F6F", "pre": 2.73, "impact": -0.0005, "post": 2.729}]}, {"id": 6898631169, "date": "2026-11-28", "created": "2026-11-28T12:44:16.914127Z", "event": "XPORTS PickleBall Club DUPR-2", "club": "XPORTS PickleBall Club", "venue": "New Taipei City, Taiwan", "source": "CLUB", "win": true, "games": [[11, 5]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.69, "impact": 0.0112, "post": 2.701}, "partner": {"id": "P-66F18B", "name": "P-66F18B", "pre": null, "impact": null, "post": 2.76}, "opps": [{"id": "P-9857AB", "name": "P-9857AB", "pre": null, "impact": null, "post": 2.619}, {"id": "P-56B0FE", "name": "P-56B0FE", "pre": null, "impact": null, "post": 2.619}]}, {"id": 7651298639, "date": "2026-11-28", "created": "2026-11-28T12:44:17.955317Z", "event": "XPORTS PickleBall Club DUPR-2", "club": "XPORTS PickleBall Club", "venue": "New Taipei City, Taiwan", "source": "CLUB", "win": true, "games": [[11, 0]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.701, "impact": 0.0209, "post": 2.722}, "partner": {"id": "P-703397", "name": "P-703397", "pre": 2.254, "impact": 0.1304, "post": 2.384}, "opps": [{"id": "P-56B0FE", "name": "P-56B0FE", "pre": 2.619, "impact": -0.1304, "post": 2.489}, {"id": "P-113309", "name": "P-113309", "pre": 2.021, "impact": -0.0212, "post": 2.0}]}, {"id": 7391048862, "date": "2026-11-28", "created": "2026-11-28T12:44:18.694805Z", "event": "XPORTS PickleBall Club DUPR-2", "club": "XPORTS PickleBall Club", "venue": "New Taipei City, Taiwan", "source": "CLUB", "win": true, "games": [[11, 10]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.722, "impact": 0.0031, "post": 2.725}, "partner": {"id": "P-12C7D9", "name": "P-12C7D9", "pre": 2.274, "impact": 0.0195, "post": 2.293}, "opps": [{"id": "P-66F18B", "name": "P-66F18B", "pre": 2.78, "impact": -0.0195, "post": 2.761}, {"id": "P-703397", "name": "P-703397", "pre": 2.384, "impact": -0.0195, "post": 2.365}]}, {"id": 7809511092, "date": "2026-11-28", "created": "2026-11-28T12:44:19.051051Z", "event": "XPORTS PickleBall Club DUPR-2", "club": "XPORTS PickleBall Club", "venue": "New Taipei City, Taiwan", "source": "CLUB", "win": true, "games": [[11, 7]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.725, "impact": 0.0022, "post": 2.727}, "partner": {"id": "P-56B0FE", "name": "P-56B0FE", "pre": 2.61, "impact": 0.0138, "post": 2.624}, "opps": [{"id": "P-F8C393", "name": "P-F8C393", "pre": 2.596, "impact": -0.0029, "post": 2.593}, {"id": "P-12C7D9", "name": "P-12C7D9", "pre": 2.293, "impact": -0.0138, "post": 2.28}]}, {"id": 6404524923, "date": "2026-11-28", "created": "2026-11-28T12:44:19.734825Z", "event": "XPORTS PickleBall Club DUPR-2", "club": "XPORTS PickleBall Club", "venue": "New Taipei City, Taiwan", "source": "CLUB", "win": true, "games": [[11, 7]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.727, "impact": 0.007, "post": 2.734}, "partner": {"id": "P-9857AB", "name": "P-9857AB", "pre": 2.336, "impact": 0.0352, "post": 2.371}, "opps": [{"id": "P-703397", "name": "P-703397", "pre": 2.507, "impact": -0.0352, "post": 2.472}, {"id": "P-F8C393", "name": "P-F8C393", "pre": 2.593, "impact": -0.0087, "post": 2.584}]}, {"id": 4502822590, "date": "2026-11-28", "created": "2026-11-28T12:44:21.104888Z", "event": "XPORTS PickleBall Club DUPR-2", "club": "XPORTS PickleBall Club", "venue": "New Taipei City, Taiwan", "source": "CLUB", "win": true, "games": [[11, 6]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.734, "impact": 0.0073, "post": 2.741}, "partner": {"id": "P-113309", "name": "P-113309", "pre": 2.06, "impact": 0.0172, "post": 2.077}, "opps": [{"id": "P-12C7D9", "name": "P-12C7D9", "pre": 2.268, "impact": -0.0303, "post": 2.238}, {"id": "P-9857AB", "name": "P-9857AB", "pre": 2.371, "impact": -0.0303, "post": 2.341}]}, {"id": 8264842682, "date": "2026-11-28", "created": "2026-11-28T12:44:21.838978Z", "event": "XPORTS PickleBall Club DUPR-2", "club": "XPORTS PickleBall Club", "venue": "New Taipei City, Taiwan", "source": "CLUB", "win": true, "games": [[11, 0]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.741, "impact": 0.0176, "post": 2.759}, "partner": {"id": "P-F8C393", "name": "P-F8C393", "pre": 2.575, "impact": 0.0198, "post": 2.595}, "opps": [{"id": "P-113309", "name": "P-113309", "pre": 2.077, "impact": -0.038, "post": 2.039}, {"id": "P-66F18B", "name": "P-66F18B", "pre": 2.598, "impact": -0.0628, "post": 2.535}]}, {"id": 7395501804, "date": "2026-12-12", "created": "2026-12-12T07:49:13.529004Z", "event": "PickleTown Match", "club": "", "venue": "Pickleday 匹克日俱樂部", "source": "PARTNER", "win": true, "games": [[15, 9]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.759, "impact": 0.0177, "post": 2.777}, "partner": {"id": "P-32820F", "name": "P-32820F", "pre": 2.728, "impact": 0.0177, "post": 2.745}, "opps": [{"id": "P-2B6815", "name": "P-2B6815", "pre": 2.883, "impact": -0.0177, "post": 2.865}, {"id": "P-E467FC", "name": "P-E467FC", "pre": 2.876, "impact": -0.0177, "post": 2.858}]}, {"id": 8441415148, "date": "2026-12-12", "created": "2026-12-12T07:49:13.603548Z", "event": "PickleTown Match", "club": "", "venue": "Pickleday 匹克日俱樂部", "source": "PARTNER", "win": true, "games": [[15, 11]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.777, "impact": 0.0132, "post": 2.79}, "partner": {"id": "P-2B6815", "name": "P-2B6815", "pre": 2.874, "impact": 0.0132, "post": 2.888}, "opps": [{"id": "P-6A9F00", "name": "P-6A9F00", "pre": 2.871, "impact": -0.0145, "post": 2.856}, {"id": "P-E0C875", "name": "P-E0C875", "pre": 3.174, "impact": -0.0158, "post": 3.158}]}, {"id": 5581958806, "date": "2026-12-12", "created": "2026-12-12T07:49:13.590334Z", "event": "PickleTown Match", "club": "", "venue": "Pickleday 匹克日俱樂部", "source": "PARTNER", "win": false, "games": [[9, 15]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.79, "impact": -0.0095, "post": 2.78}, "partner": {"id": "P-E04E3F", "name": "P-E04E3F", "pre": 2.698, "impact": -0.0196, "post": 2.679}, "opps": [{"id": "P-E467FC", "name": "P-E467FC", "pre": 2.876, "impact": 0.0095, "post": 2.885}, {"id": "P-E0C875", "name": "P-E0C875", "pre": 3.158, "impact": 0.011, "post": 3.169}]}, {"id": 6586330812, "date": "2026-12-12", "created": "2026-12-12T07:49:13.66929Z", "event": "PickleTown Match", "club": "", "venue": "Pickleday 匹克日俱樂部", "source": "PARTNER", "win": false, "games": [[13, 15]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.78, "impact": -0.0043, "post": 2.776}, "partner": {"id": "P-B994FE", "name": "P-B994FE", "pre": 2.785, "impact": -0.0043, "post": 2.781}, "opps": [{"id": "P-2B6815", "name": "P-2B6815", "pre": 2.888, "impact": 0.0043, "post": 2.892}, {"id": "P-E04E3F", "name": "P-E04E3F", "pre": 2.679, "impact": 0.0081, "post": 2.687}]}, {"id": 4390960965, "date": "2026-12-12", "created": "2026-12-12T07:49:13.756272Z", "event": "PickleTown Match", "club": "", "venue": "Pickleday 匹克日俱樂部", "source": "PARTNER", "win": false, "games": [[14, 15]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.776, "impact": -0.0061, "post": 2.77}, "partner": {"id": "P-E0C875", "name": "P-E0C875", "pre": 3.154, "impact": -0.0065, "post": 3.147}, "opps": [{"id": "P-B994FE", "name": "P-B994FE", "pre": 2.781, "impact": 0.0061, "post": 2.787}, {"id": "P-32820F", "name": "P-32820F", "pre": 2.74, "impact": 0.0061, "post": 2.747}]}, {"id": 5902890217, "date": "2026-12-12", "created": "2026-12-12T07:49:13.80064Z", "event": "PickleTown Match", "club": "", "venue": "Pickleday 匹克日俱樂部", "source": "PARTNER", "win": true, "games": [[15, 13]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.77, "impact": 0.0023, "post": 2.772}, "partner": {"id": "P-6A9F00", "name": "P-6A9F00", "pre": 2.867, "impact": 0.0023, "post": 2.869}, "opps": [{"id": "P-E04E3F", "name": "P-E04E3F", "pre": 2.694, "impact": -0.0038, "post": 2.69}, {"id": "P-32820F", "name": "P-32820F", "pre": 2.747, "impact": -0.0023, "post": 2.744}]}, {"id": 5426745370, "date": "2026-12-15", "created": "2026-12-15T07:18:20.23365Z", "event": "PickleTown Match", "club": "", "venue": "Pickle Fever", "source": "PARTNER", "win": true, "games": [[11, 6]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.772, "impact": 0.0, "post": 2.772}, "partner": {"id": "P-EE887E", "name": "P-EE887E", "pre": null, "impact": null, "post": 2.424}, "opps": [{"id": "P-DDDD39", "name": "P-DDDD39", "pre": 2.076, "impact": 0.0, "post": 2.076}, {"id": "P-B137C5", "name": "P-B137C5", "pre": null, "impact": null, "post": 2.076}]}, {"id": 4710876179, "date": "2026-12-15", "created": "2026-12-15T07:18:20.867667Z", "event": "PickleTown Match", "club": "", "venue": "Pickle Fever", "source": "PARTNER", "win": true, "games": [[11, 0]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.772, "impact": 0.0148, "post": 2.787}, "partner": {"id": "P-24AF4D", "name": "P-24AF4D", "pre": 2.628, "impact": 0.0148, "post": 2.643}, "opps": [{"id": "P-EE887E", "name": "P-EE887E", "pre": 2.424, "impact": -0.0926, "post": 2.331}, {"id": "P-03976F", "name": "P-03976F", "pre": 2.059, "impact": -0.0172, "post": 2.041}]}, {"id": 7260376602, "date": "2026-12-15", "created": "2026-12-15T07:18:20.901303Z", "event": "PickleTown Match", "club": "", "venue": "Pickle Fever", "source": "PARTNER", "win": false, "games": [[6, 11]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.787, "impact": -0.0112, "post": 2.776}, "partner": {"id": "P-B137C5", "name": "P-B137C5", "pre": 2.166, "impact": -0.0697, "post": 2.096}, "opps": [{"id": "P-1E7246", "name": "P-1E7246", "pre": 2.077, "impact": 0.0155, "post": 2.092}, {"id": "P-24AF4D", "name": "P-24AF4D", "pre": 2.643, "impact": 0.0112, "post": 2.654}]}, {"id": 5060623774, "date": "2026-12-15", "created": "2026-12-15T07:18:20.927686Z", "event": "PickleTown Match", "club": "", "venue": "Pickle Fever", "source": "PARTNER", "win": true, "games": [[11, 1]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.776, "impact": 0.0197, "post": 2.795}, "partner": {"id": "P-C817C2", "name": "P-C817C2", "pre": 2.387, "impact": 0.0197, "post": 2.407}, "opps": [{"id": "P-DDDD39", "name": "P-DDDD39", "pre": 2.076, "impact": -0.0197, "post": 2.056}, {"id": "P-24AF4D", "name": "P-24AF4D", "pre": 2.654, "impact": -0.0197, "post": 2.634}]}, {"id": 7043046121, "date": "2026-12-15", "created": "2026-12-15T07:18:20.940067Z", "event": "PickleTown Match", "club": "", "venue": "Pickle Fever", "source": "PARTNER", "win": false, "games": [[7, 11]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.795, "impact": -0.0088, "post": 2.787}, "partner": {"id": "P-1E7246", "name": "P-1E7246", "pre": 2.077, "impact": -0.011, "post": 2.066}, "opps": [{"id": "P-EE887E", "name": "P-EE887E", "pre": 2.241, "impact": 0.055, "post": 2.296}, {"id": "P-C817C2", "name": "P-C817C2", "pre": 2.418, "impact": 0.0088, "post": 2.427}]}, {"id": 8557019444, "date": "2026-12-15", "created": "2026-12-15T07:18:20.942625Z", "event": "PickleTown Match", "club": "", "venue": "Pickle Fever", "source": "PARTNER", "win": false, "games": [[6, 11]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.787, "impact": -0.0127, "post": 2.774}, "partner": {"id": "P-03976F", "name": "P-03976F", "pre": 2.057, "impact": -0.0135, "post": 2.044}, "opps": [{"id": "P-C817C2", "name": "P-C817C2", "pre": 2.426, "impact": 0.0127, "post": 2.439}, {"id": "P-B137C5", "name": "P-B137C5", "pre": 2.029, "impact": 0.0529, "post": 2.082}]}, {"id": 6398228410, "date": "2026-12-15", "created": "2026-12-15T07:18:20.981806Z", "event": "PickleTown Match", "club": "", "venue": "Pickle Fever", "source": "PARTNER", "win": true, "games": [[11, 3]], "me": {"id": "ME", "name": "Tony Tsai", "pre": 2.774, "impact": 0.0101, "post": 2.784}, "partner": {"id": "P-DDDD39", "name": "P-DDDD39", "pre": 2.038, "impact": 0.0101, "post": 2.048}, "opps": [{"id": "P-1E7246", "name": "P-1E7246", "pre": 2.047, "impact": -0.0115, "post": 2.036}, {"id": "P-03976F", "name": "P-03976F", "pre": 2.057, "impact": -0.0101, "post": 2.047}]}]};
+const M = DATA.matches; // oldest to newest
+
+// ---------- Helpers ----------
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = (v, d = 3) => v == null ? "—" : Number(v).toFixed(d);
+const signed = (v, d = 3) => v == null ? "—" : (v > 0 ? "+" : "") + Number(v).toFixed(d);
+const cls = v => v > 0 ? "pos" : v < 0 ? "neg" : "";
+const pct = (w, n) => n ? (w / n * 100) : 0;
+const postOf = m => m.me.post ?? (m.me.pre != null && m.me.impact != null ? m.me.pre + m.me.impact : null);
+const ptsFor = m => m.games.reduce((s, g) => s + g[0], 0);
+const ptsAgainst = m => m.games.reduce((s, g) => s + g[1], 0);
+const scoreStr = m => m.games.map(g => `${g[0]}-${g[1]}`).join(", ") || "—";
+const eventName = s => s === "(未命名)" ? "(Untitled)" : s;
+const playerHtml = p => p ? `${esc(p.name)}<span class="rt">${p.pre == null ? "NR" : fmt(p.pre, 2)}</span>` : "—";
+const winBar = (w, n) => `${pct(w, n).toFixed(0)}%<span class="bar" style="width:${pct(w, n) * 0.5}px"></span>`;
+
+// ---------- Title / KPIs ----------
+const first = M[0], last = M[M.length - 1];
+if (DATA.demo) {
+  document.getElementById("demoBanner").style.display = "block";
+  document.title = "DUPR Doubles Match Analysis — Live Demo";
+}
+document.getElementById("title").textContent = "My DUPR doubles history match";
+document.getElementById("subtitle").textContent =
+  `Period: ${first.date} – ${last.date}  |  ${M.length} Matches`;
+
+const wins = M.filter(m => m.win).length, losses = M.length - wins;
+const pf = M.reduce((s, m) => s + ptsFor(m), 0), pa = M.reduce((s, m) => s + ptsAgainst(m), 0);
+const startR = first.me.pre ?? postOf(first), curR = postOf(last);
+const ratings = M.map(postOf).filter(v => v != null);
+const peak = Math.max(...ratings);
+let bestW = 0, curStreak = 0, curType = null;
+{ let run = 0; for (const m of M) { run = m.win ? run + 1 : 0; bestW = Math.max(bestW, run); } }
+for (let i = M.length - 1; i >= 0; i--) { if (curType === null) curType = M[i].win; if (M[i].win !== curType) break; curStreak++; }
+
+const kpis = [
+  ["Current Doubles Rating", fmt(curR)],
+  ["All-Time Rating Change", `<span class="${cls(curR - startR)}">${signed(curR - startR)}</span>`],
+  ["Total Matches", M.length],
+  ["Wins / Losses", `<span class="pos">${wins}</span> / <span class="neg">${losses}</span>`],
+  ["Points For / Against", `${pf} / ${pa}`],
+  ["Best Win Streak", `<span class="pos">${bestW} W</span>`],
+];
+document.getElementById("kpis").innerHTML = kpis.map(([l, v]) =>
+  `<div class="kpi"><div class="label">${l}</div><div class="value">${v}</div></div>`).join("");
+
+// ---------- Tooltip ----------
+const tip = document.getElementById("tip");
+function showTip(e, html) { tip.innerHTML = html; tip.style.display = "block"; moveTip(e); }
+function moveTip(e) {
+  const r = tip.getBoundingClientRect(), m = 8;
+  let x = e.clientX + 14, y = e.clientY + 14;
+  if (e.pointerType === "touch") { x = e.clientX - r.width / 2; y = e.clientY - r.height - 18; }
+  if (x + r.width > innerWidth - m) x = innerWidth - r.width - m;
+  if (x < m) x = m;
+  if (y + r.height > innerHeight - m) y = e.clientY - r.height - 14;
+  if (y < m) y = m;
+  tip.style.left = x + "px"; tip.style.top = y + "px";
+}
+const hideTip = () => tip.style.display = "none";
+const matchTip = m => `<b>${esc(m.date)}</b> <span class="badge ${m.win ? "w" : "l"}">${m.win ? "W" : "L"}</span> <span class="score">${scoreStr(m)}</span><br>
+  <span style="color:var(--muted)">${esc(eventName(m.event))}</span><br>
+  Partner: ${esc(m.partner?.name)}<br>Opponents: ${m.opps.map(p => esc(p.name)).join(", ")}<br>
+  Rating: ${fmt(m.me.pre)} → <b>${fmt(postOf(m))}</b> <span class="${cls(m.me.impact)}">(${signed(m.me.impact)})</span>`;
+
+// ---------- Rating Trend Chart ----------
+let chartState = null;
+function drawChart() {
+  const svg = document.getElementById("chart");
+  const W = svg.clientWidth, H = svg.clientHeight;
+  if (!W || !H) return;
+  const narrow = W < 520;
+  const pad = narrow ? { l: 38, r: 10, t: 12, b: 24 } : { l: 46, r: 16, t: 14, b: 30 };
+  const activeR = narrow ? 5 : 6;
+  const lineW = narrow ? 2.1 : 2.4;
+  const pts = M.map((m, i) => ({ m, i, y: postOf(m) })).filter(p => p.y != null);
+  const allY = pts.map(p => p.y).concat(startR != null ? [startR] : []);
+  let yMin = Math.min(...allY), yMax = Math.max(...allY);
+  const span = Math.max(yMax - yMin, 0.1); yMin -= span * 0.1; yMax += span * 0.1;
+  const X = i => pad.l + (M.length <= 1 ? 0 : i / (M.length - 1)) * (W - pad.l - pad.r);
+  const Y = v => pad.t + (1 - (v - yMin) / (yMax - yMin)) * (H - pad.t - pad.b);
+  let s = "";
+  // Y-axis gridlines
+  const step = span > 1 ? 0.25 : span > 0.4 ? 0.1 : 0.05;
+  for (let v = Math.ceil(yMin / step) * step; v <= yMax; v += step) {
+    s += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="#334155" stroke-dasharray="3 4"/>
+          <text x="${pad.l - 6}" y="${Y(v) + 4}" fill="#94a3b8" font-size="${narrow ? 10 : 11}" text-anchor="end">${v.toFixed(2)}</text>`;
+  }
+  // X-axis: first match of each month (skip overlapping labels on narrow viewports)
+  let lastMonth = "", lastLabelX = -Infinity;
+  const minGap = narrow ? 48 : 64;
+  M.forEach((m, i) => {
+    const mon = m.date.slice(0, 7);
+    if (mon !== lastMonth) {
+      lastMonth = mon;
+      const x = X(i);
+      s += `<line x1="${x}" x2="${x}" y1="${pad.t}" y2="${H - pad.b}" stroke="#334155"/>`;
+      if (x - lastLabelX >= minGap && x < W - pad.r - 22) {
+        lastLabelX = x;
+        const lbl = narrow ? mon.slice(2).replace("-", "/") : mon;
+        s += `<text x="${x + 3}" y="${H - pad.b + (narrow ? 14 : 16)}" fill="#94a3b8" font-size="${narrow ? 10 : 11}">${lbl}</text>`;
+      }
+    }
+  });
+  // Slope-colored line
+  const mapped = pts.map(p => ({ ...p, x: X(p.i), cy: Y(p.y) }));
+  if (mapped.length === 1) {
+    const p = mapped[0];
+    s += `<circle cx="${p.x}" cy="${p.cy}" r="${activeR - 1}" fill="${p.m.win ? "#22c55e" : "#ef4444"}"/>`;
+  } else {
+    for (let k = 1; k < mapped.length; k++) {
+      const prev = mapped[k - 1], cur = mapped[k];
+      const diff = cur.y - prev.y;
+      const color = diff > 0.0005 ? "#22c55e" : diff < -0.0005 ? "#ef4444" : "#94a3b8";
+      s += `<line x1="${prev.x}" y1="${prev.cy}" x2="${cur.x}" y2="${cur.cy}" stroke="${color}" stroke-width="${lineW}" stroke-linecap="round"/>`;
+    }
+  }
+  s += `<line id="chartGuide" x1="0" x2="0" y1="${pad.t}" y2="${H - pad.b}" stroke="#94a3b8" stroke-opacity=".45" stroke-dasharray="3 3" style="display:none"/>`;
+  s += `<circle id="chartDot" cx="0" cy="0" r="${activeR}" fill="#38bdf8" stroke="#0f172a" stroke-width="2" style="display:none"/>`;
+  svg.innerHTML = s;
+  chartState = { svg, pts: mapped, guide: svg.querySelector("#chartGuide"), dot: svg.querySelector("#chartDot") };
+}
+function clearChartHighlight() {
+  if (!chartState) return;
+  if (chartState.dot) chartState.dot.style.display = "none";
+  if (chartState.guide) chartState.guide.style.display = "none";
+  hideTip();
+}
+function inspectChartAt(e) {
+  if (!chartState || !chartState.pts.length) return;
+  const rect = chartState.svg.getBoundingClientRect();
+  const px = e.clientX - rect.left;
+  let best = chartState.pts[0], bestD = Infinity;
+  for (const p of chartState.pts) {
+    const d = Math.abs(p.x - px);
+    if (d < bestD) { bestD = d; best = p; }
+  }
+  if (chartState.dot) {
+    chartState.dot.setAttribute("cx", best.x);
+    chartState.dot.setAttribute("cy", best.cy);
+    chartState.dot.setAttribute("fill", best.m.win ? "#22c55e" : "#ef4444");
+    chartState.dot.style.display = "block";
+  }
+  if (chartState.guide) {
+    chartState.guide.setAttribute("x1", best.x);
+    chartState.guide.setAttribute("x2", best.x);
+    chartState.guide.style.display = "block";
+  }
+  showTip(e, matchTip(best.m));
+}
+{
+  const svg = document.getElementById("chart");
+  svg.addEventListener("pointerdown", e => inspectChartAt(e));
+  svg.addEventListener("pointermove", e => { if (e.pointerType !== "touch" || e.buttons) inspectChartAt(e); });
+  svg.addEventListener("pointerleave", e => { if (e.pointerType !== "touch") clearChartHighlight(); });
+  document.addEventListener("pointerdown", e => { if (!svg.contains(e.target)) clearChartHighlight(); });
+}
+drawChart();
+addEventListener("resize", () => { clearChartHighlight(); drawChart(); });
+
+// ---------- Sortable Tables ----------
+function renderTable(el, cols, rows, sortKey, sortDir = -1, { pageSize = 0, pagerEl = null } = {}) {
+  let key = sortKey, dir = sortDir, page = 1;
+  function pageList(cur, total) {
+    if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
+    const out = [1];
+    if (cur > 3) out.push("...");
+    for (let p = Math.max(2, cur - 1); p <= Math.min(total - 1, cur + 1); p++) out.push(p);
+    if (cur < total - 2) out.push("...");
+    out.push(total);
+    return out;
+  }
+  function draw() {
+    const col = cols.find(c => c.key === key);
+    const sorted = [...rows].sort((a, b) => {
+      const va = col.sort ? col.sort(a) : a[key], vb = col.sort ? col.sort(b) : b[key];
+      return (va > vb ? 1 : va < vb ? -1 : 0) * dir;
+    });
+    const total = sorted.length;
+    const totalPages = pageSize > 0 ? Math.max(1, Math.ceil(total / pageSize)) : 1;
+    page = Math.min(Math.max(1, page), totalPages);
+    const visible = pageSize > 0 ? sorted.slice((page - 1) * pageSize, page * pageSize) : sorted;
+    el.innerHTML = `<thead><tr>${cols.map(c => `<th data-k="${c.key}" class="${c.num ? "num" : ""} ${c.key === key ? (dir > 0 ? "sorted-asc" : "sorted-desc") : ""}">${c.label}</th>`).join("")}</tr></thead>
+      <tbody>${visible.map(r => `<tr>${cols.map(c => `<td data-k="${c.key}" data-label="${esc(c.label)}" class="${c.num ? "num" : ""} ${c.tdClass || ""}">${c.html ? c.html(r) : esc(r[c.key])}</td>`).join("")}</tr>`).join("")}</tbody>`;
+    el.querySelectorAll("th").forEach(th => th.onclick = () => {
+      if (key === th.dataset.k) dir = -dir; else { key = th.dataset.k; dir = -1; }
+      page = 1;
+      draw();
+    });
+    if (pagerEl) {
+      if (pageSize <= 0 || totalPages <= 1) { pagerEl.innerHTML = ""; return; }
+      const from = (page - 1) * pageSize + 1, to = Math.min(total, page * pageSize);
+      const btns = [
+        `<button type="button" data-p="${page - 1}" ${page <= 1 ? "disabled" : ""} aria-label="Previous page">‹</button>`,
+        ...pageList(page, totalPages).map(p => p === "..."
+          ? `<span class="dots">…</span>`
+          : `<button type="button" data-p="${p}" class="${p === page ? "active" : ""}">${p}</button>`),
+        `<button type="button" data-p="${page + 1}" ${page >= totalPages ? "disabled" : ""} aria-label="Next page">›</button>`,
+      ].join("");
+      pagerEl.innerHTML = `<span>${from}–${to} of ${total} (Page ${page} / ${totalPages})</span><div class="pager-btns">${btns}</div>`;
+      pagerEl.querySelectorAll("button[data-p]").forEach(b => b.onclick = () => {
+        page = +b.dataset.p;
+        draw();
+        if (el.parentElement) el.parentElement.scrollTop = 0;
+      });
+    }
+  }
+  draw();
+}
+
+function group(keyFn) {
+  const map = new Map();
+  for (const m of M) for (const k of [].concat(keyFn(m)).filter(Boolean)) {
+    const id = k.id ?? k; const name = k.name ?? k;
+    if (!map.has(id)) map.set(id, { name, n: 0, w: 0, pf: 0, pa: 0, delta: 0, last: "", ratings: [] });
+    const g = map.get(id);
+    g.n++; if (m.win) g.w++; g.pf += ptsFor(m); g.pa += ptsAgainst(m);
+    g.delta += m.me.impact || 0; if (m.date > g.last) g.last = m.date;
+    if (k.pre != null) g.ratings.push(k.pre);
+  }
+  return [...map.values()].map(g => ({ ...g, l: g.n - g.w, rate: pct(g.w, g.n), diff: g.pf - g.pa,
+    avgR: g.ratings.length ? g.ratings.reduce((a, b) => a + b, 0) / g.ratings.length : null }));
+}
+
+const baseCols = [
+  { key: "n", label: "Matches", num: true },
+  { key: "w", label: "W", num: true, html: r => `<span class="pos">${r.w}</span>` },
+  { key: "l", label: "L", num: true, html: r => `<span class="neg">${r.l}</span>` },
+  { key: "rate", label: "Win Rate", num: true, html: r => winBar(r.w, r.n) },
+  { key: "diff", label: "Pt Diff", num: true, html: r => `<span class="${cls(r.diff)}">${r.diff > 0 ? "+" : ""}${r.diff}</span>` },
+  { key: "delta", label: "Rating Δ", num: true, html: r => `<span class="${cls(r.delta)}">${signed(r.delta)}</span>` },
+];
+
+renderTable(document.getElementById("tblMonth"),
+  [{ key: "name", label: "Month" }, ...baseCols],
+  group(m => m.date.slice(0, 7)), "name", -1);
+
+renderTable(document.getElementById("tblEvent"),
+  [{ key: "name", label: "Event", tdClass: "event", html: r => `<span title="${esc(r.name)}">${esc(r.name)}</span>` },
+   { key: "last", label: "Date" }, ...baseCols],
+  group(m => eventName(m.event)), "last", -1);
+
+// ---------- Match Details ----------
+const desc = [...M].map((m, i) => ({ ...m, no: i + 1 })).reverse();
+const partners = [...new Set(M.map(m => m.partner?.name).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+const events = [...new Set(M.map(m => eventName(m.event)))].sort((a, b) => a.localeCompare(b));
+document.getElementById("fPartner").innerHTML += partners.map(p => `<option>${esc(p)}</option>`).join("");
+document.getElementById("fEvent").innerHTML += events.map(p => `<option>${esc(p)}</option>`).join("");
+
+function drawMatches() {
+  const q = document.getElementById("q").value.trim().toLowerCase();
+  const fr = document.getElementById("fResult").value;
+  const fp = document.getElementById("fPartner").value;
+  const fe = document.getElementById("fEvent").value;
+  const rows = desc.filter(m => {
+    const ev = eventName(m.event);
+    if (fr && (fr === "w") !== m.win) return false;
+    if (fp && m.partner?.name !== fp) return false;
+    if (fe && ev !== fe) return false;
+    if (q) {
+      const hay = [ev, m.club, m.venue, m.partner?.name, ...m.opps.map(p => p.name), m.date].join(" ").toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+  const w = rows.filter(m => m.win).length;
+  document.getElementById("count").textContent = `Showing ${rows.length} ${rows.length === 1 ? "match" : "matches"} (${w}W - ${rows.length - w}L, ${pct(w, rows.length).toFixed(1)}% win rate)`;
+  renderTable(document.getElementById("tblMatch"), [
+    { key: "no", label: "#", num: true },
+    { key: "date", label: "Date", sort: r => r.no },
+    { key: "event", label: "Event", tdClass: "event", html: r => { const ev = eventName(r.event); return `<span title="${esc(ev)}${r.venue ? " | " + esc(r.venue) : ""}">${esc(ev)}</span>`; }, sort: r => eventName(r.event) },
+    { key: "win", label: "Result", html: r => `<span class="badge ${r.win ? "w" : "l"}">${r.win ? "W" : "L"}</span>` },
+    { key: "score", label: "Score", html: r => `<span class="score">${scoreStr(r)}</span>`, sort: r => ptsFor(r) - ptsAgainst(r) },
+    { key: "partner", label: "Partner", html: r => playerHtml(r.partner), sort: r => r.partner?.name || "" },
+    { key: "opps", label: "Opponents", html: r => r.opps.map(playerHtml).join(" &nbsp; "), sort: r => r.opps.map(p => p.name).join() },
+    { key: "pre", label: "Pre Rating", num: true, html: r => fmt(r.me.pre), sort: r => r.me.pre ?? 0 },
+    { key: "impact", label: "Rating Δ", num: true, html: r => `<span class="${cls(r.me.impact)}">${signed(r.me.impact)}</span>`, sort: r => r.me.impact ?? 0 },
+    { key: "post", label: "Post Rating", num: true, html: r => `<b>${fmt(postOf(r))}</b>`, sort: r => postOf(r) ?? 0 },
+  ], rows, "date", -1, { pageSize: 10, pagerEl: document.getElementById("matchPager") });
+}
+["q", "fResult", "fPartner", "fEvent"].forEach(id => document.getElementById(id).addEventListener("input", drawMatches));
+drawMatches();
+
+// ================= Performance vs different level =================
+const LEVELS = [
+  { key: "a", label: "2.00 – 2.50", min: 2.00, max: 2.50, c: "#22c55e" },
+  { key: "b", label: "2.51 – 3.00", min: 2.51, max: 3.00, c: "#f59e0b" },
+  { key: "c", label: "3.01 – 3.50", min: 3.01, max: 3.50, c: "#ef4444" },
+  { key: "d", label: "3.51+", min: 3.51, max: Infinity, c: "#a855f7" },
+];
+const oppRating = p => p.pre ?? p.post;
+const LM = M.map((m, i) => {
+  const rs = m.opps.map(oppRating);
+  const ok = rs.length === 2 && rs.every(v => v != null);
+  const avg = ok ? Math.round((rs[0] + rs[1]) / 2 * 100) / 100 : null;
+  const lv = avg == null ? null : LEVELS.find(l => avg >= l.min && avg <= l.max) || null;
+  return { ...m, no: i + 1, oppAvg: avg, lv, fallback: m.opps.some(p => p.pre == null) };
+});
+
+function levelStats(rows) {
+  const n = rows.length, w = rows.filter(m => m.win).length;
+  const pf = rows.reduce((s, m) => s + ptsFor(m), 0), pa = rows.reduce((s, m) => s + ptsAgainst(m), 0);
+  const avg = f => { const v = rows.map(f).filter(x => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+  return { n, w, l: n - w, rate: pct(w, n), pf, pa, diff: pf - pa,
+    delta: rows.reduce((s, m) => s + (m.me.impact || 0), 0),
+    oppAvg: avg(m => m.oppAvg), myAvg: avg(m => m.me.pre ?? postOf(m)),
+    partnerAvg: avg(m => m.partner?.pre ?? m.partner?.post) };
+}
+
+const overallRate = pct(wins, M.length);
+const lvData = LEVELS.map(l => ({ ...l, rows: LM.filter(m => m.lv === l) }))
+  .map(l => ({ ...l, s: levelStats(l.rows) }));
+const others = LM.filter(m => !m.lv);
+const minLv = Math.min(...LEVELS.map(l => l.min));
+const maxLv = Math.max(...LEVELS.map(l => l.max));
+const othersBelow = others.filter(m => m.oppAvg != null && m.oppAvg < minLv);
+const othersAbove = others.filter(m => m.oppAvg != null && m.oppAvg > maxLv);
+const othersNA = others.filter(m => m.oppAvg == null);
+
+// Note
+{
+  const parts = [];
+  const fb = LM.filter(m => m.fallback).length;
+  if (fb) parts.push(`${fb} ${fb === 1 ? "match" : "matches"} used a post-match rating fallback for an opponent.`);
+  if (othersBelow.length) parts.push(`${othersBelow.length} additional ${othersBelow.length === 1 ? "match" : "matches"} had opponent avg below ${minLv.toFixed(2)}.`);
+  if (othersAbove.length) parts.push(`${othersAbove.length} additional ${othersAbove.length === 1 ? "match" : "matches"} had opponent avg above ${maxLv.toFixed(2)} (${othersAbove.filter(m => m.win).length}W - ${othersAbove.filter(m => !m.win).length}L), excluded from the tiers above.`);
+  if (othersNA.length) parts.push(`${othersNA.length} ${othersNA.length === 1 ? "match" : "matches"} had no opponent rating available.`);
+  document.getElementById("lvNote").textContent = parts.join(" ");
+}
+
+// Cards
+document.getElementById("lvCards").innerHTML = lvData.map(l => {
+  const s = l.s;
+  if (!s.n) return `<div class="lv-card empty" style="--c:${l.c}"><div class="range">Opponent Avg <b>${l.label}</b></div><div class="rate">—</div><div class="wl">No match data</div></div>`;
+  return `<div class="lv-card" style="--c:${l.c}">
+    <div class="range">Opponent Avg <b>${l.label}</b></div>
+    <div class="rate">${s.rate.toFixed(1)}%</div>
+    <div class="wl"><span class="pos">${s.w}W</span> / <span class="neg">${s.l}L</span> · ${s.n} ${s.n === 1 ? "match" : "matches"} (${pct(s.n, M.length).toFixed(0)}%)</div>
+    <div class="meter"><div style="width:${s.rate}%"></div></div>
+    <dl>
+      <dt>Points For / Against</dt><dd>${s.pf} / ${s.pa}</dd>
+      <dt>Point Diff (per match)</dt><dd class="${cls(s.diff)}">${s.diff > 0 ? "+" : ""}${s.diff} (${s.diff / s.n > 0 ? "+" : ""}${(s.diff / s.n).toFixed(1)})</dd>
+      <dt>Total Rating Δ</dt><dd class="${cls(s.delta)}">${signed(s.delta)}</dd>
+      <dt>Avg Opponent Rating</dt><dd>${fmt(s.oppAvg, 2)}</dd>
+      <dt>My Avg Pre-Match Rating</dt><dd>${fmt(s.myAvg, 2)}</dd>
+      <dt>Avg Partner Rating</dt><dd>${fmt(s.partnerAvg, 2)}</dd>
+    </dl>
+  </div>`;
+}).join("");
+
+// Bar Chart
+function drawLevelBars() {
+  const el = document.getElementById("lvBars");
+  const pt = parseFloat(getComputedStyle(el).paddingTop) || 10;
+  el.innerHTML = lvData.map(l => `<div class="col" style="--c:${l.c}">
+      <div class="v">${l.s.n ? l.s.rate.toFixed(1) + "%" : "—"}</div>
+      <div class="b" style="height:${l.s.rate * 0.85}%"></div></div>`).join("")
+    + `<div class="ref" style="bottom:${overallRate * 0.85 * Math.max(0, el.clientHeight - pt) / 100}px"><span>Overall ${overallRate.toFixed(1)}%</span></div>`;
+  document.getElementById("lvXlab").innerHTML = lvData.map(l =>
+    `<div><b style="color:var(--text)">${l.label}</b><br>${l.s.w}W - ${l.s.l}L (${l.s.n})</div>`).join("");
+}
+
+// Summary Table
+const levelRows = lvData.map(l => ({ name: l.label, order: l.min, ...l.s }));
+if (othersAbove.length) levelRows.push({ name: `${(maxLv + 0.01).toFixed(2)}+ (Ref)`, order: 9, ...levelStats(othersAbove) });
+if (othersBelow.length) levelRows.push({ name: `Below ${minLv.toFixed(2)} (Ref)`, order: 0, ...levelStats(othersBelow) });
+renderTable(document.getElementById("tblLevel"), [
+  { key: "order", label: "Opponent Avg Tier", html: r => esc(r.name) },
+  ...baseCols.filter(c => c.key !== "delta").map(c => c.key === "diff" ? { ...c, label: "Point Differential" } : c),
+  { key: "oppAvg", label: "Actual Opp Avg", num: true, html: r => fmt(r.oppAvg, 2), sort: r => r.oppAvg ?? 0 },
+  { key: "myAvg", label: "My Avg Rating", num: true, html: r => fmt(r.myAvg, 2), sort: r => r.myAvg ?? 0 },
+], levelRows, "order", 1);
+
+// Matches by Level
+const lvMatchCols = [
+  { key: "no", label: "#", num: true },
+  { key: "date", label: "Date", sort: r => r.no },
+  { key: "event", label: "Event", tdClass: "event", html: r => { const ev = eventName(r.event); return `<span title="${esc(ev)}">${esc(ev)}</span>`; }, sort: r => eventName(r.event) },
+  { key: "win", label: "Result", html: r => `<span class="badge ${r.win ? "w" : "l"}">${r.win ? "W" : "L"}</span>` },
+  { key: "score", label: "Score", html: r => `<span class="score">${scoreStr(r)}</span>`, sort: r => ptsFor(r) - ptsAgainst(r) },
+  { key: "partner", label: "Partner", html: r => playerHtml(r.partner), sort: r => r.partner?.name || "" },
+  { key: "opps", label: "Opponents", html: r => r.opps.map(p => `${esc(p.name)}<span class="rt">${fmt(oppRating(p), 2)}${p.pre == null ? "*" : ""}</span>`).join(" &nbsp; "), sort: r => r.opps.map(p => p.name).join() },
+  { key: "oppAvg", label: "Opp Avg", num: true, html: r => `<b>${fmt(r.oppAvg, 2)}</b>` },
+  { key: "impact", label: "Rating Δ", num: true, html: r => `<span class="${cls(r.me.impact)}">${signed(r.me.impact)}</span>`, sort: r => r.me.impact ?? 0 },
+];
+const detailGroups = [...lvData.map(l => ({ title: `Opponent Avg ${l.label}`, c: l.c, rows: l.rows }))];
+if (othersAbove.length) detailGroups.push({ title: `Opponent Avg ${(maxLv + 0.01).toFixed(2)}+ (Ref)`, c: "#a855f7", rows: othersAbove });
+if (othersBelow.length) detailGroups.push({ title: `Opponent Avg Below ${minLv.toFixed(2)} (Ref)`, c: "#94a3b8", rows: othersBelow });
+const det = document.getElementById("lvDetails");
+det.innerHTML = detailGroups.map((g, i) => {
+  const s = levelStats(g.rows);
+  return `<details class="lv"><summary><span style="color:${g.c}">●</span> ${g.title} — ${s.n} ${s.n === 1 ? "match" : "matches"}, ${s.w}W - ${s.l}L, ${s.rate.toFixed(1)}% win rate</summary>
+    <div class="scroll match-scroll"><table id="lvTbl${i}" class="match-cards"></table></div></details>`;
+}).join("") + `<div style="color:var(--muted);font-size:12px;margin-top:8px">* Pre-match rating unavailable for this opponent; post-match rating used instead.</div>`;
+detailGroups.forEach((g, i) => renderTable(document.getElementById(`lvTbl${i}`), lvMatchCols, g.rows, "date", -1));
+
+// ---------- Tab Switching ----------
+function showTab(name) {
+  clearChartHighlight();
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.id === "tab-" + name));
+  if (name === "overview") drawChart(); else drawLevelBars();
+  if (location.hash !== "#" + name) history.replaceState(null, "", "#" + name);
+}
+document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
+addEventListener("hashchange", () => showTab(location.hash === "#level" ? "level" : "overview"));
+addEventListener("resize", () => { if (document.getElementById("tab-level").classList.contains("active")) drawLevelBars(); });
+showTab(location.hash === "#level" ? "level" : "overview");
+
+document.getElementById("footer").textContent = "Data source: DUPR Doubles Match History · Small numbers next to player names indicate pre-match doubles ratings";
+</script>
+</body>
+</html>
