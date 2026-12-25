@@ -3,7 +3,7 @@
 ## 一、網站結構（`site/`）
 
 - `site/index.html`：根目錄介紹與展示頁，使用 `generate_report.py` 內建的虛構示範資料（`DATA.demo === true` 時顯示介紹橫幅），不含任何真實球員數據。
-- `site/<Base64(英文姓名)>/index.html`：每位球員的獨立單檔報表（URL-safe Base64 去除 `=`），直接開啟無須密碼或金鑰，支援 `#overview` 與 `#level`。
+- `site/<Base64(英文姓名)>/index.html`：每位球員的獨立單檔報表（URL-safe Base64 去除 `=`），直接開啟無須密碼或金鑰，支援 `#overview`、`#level` 與 `#partner`。
 
 ## 二、報表內容（`template/report_template.html`）
 
@@ -21,6 +21,11 @@
 - **對手平均評分**＝兩位對手賽前雙打評分平均（缺值以賽後評分代替），**四捨五入到小數第二位**後分組。
 - 區間：`2.00–2.50`、`2.51–3.00`、`3.01–3.50`、`3.51+`（定義於 `LEVELS` 陣列）；超出範圍的另列「參考」。
 - 總表 `tblLevel` 顯示 `Point Differential`（不含 `Rating Δ` / `PF` / `PA`）。
+
+### 頁籤「Performance with different level partner」（`#partner`）
+- **Partner Rating**＝搭檔賽前雙打評分，四捨五入到小數第二位後分組；賽前評分缺值者歸入 **NR** 區間（不以賽後評分代替）。
+- 區間：`2.00–2.25`、`2.26–2.50`、…、`3.76–4.00`、`4.01+`、`NR`（定義於 `PARTNER_LEVELS` 陣列）。
+- 區間卡片不含 `PF/PA`；總表 `tblPartner` 顯示 `Point Differential`，另有 `Actual Partner Avg`、`My Avg Rating`。
 
 ## 三、驗證方式
 
