@@ -104,6 +104,11 @@
   .lv-card dl { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; margin: 0; font-size: 13px; }
   .lv-card dt { color: var(--muted); } .lv-card dd { margin: 0; text-align: right; font-weight: 600; }
   .lv-card.empty .rate { color: var(--muted); }
+  .lv-card.pt-collapsed { grid-column: 1 / -1; border-top-color: var(--border); opacity: .7; text-align: center; font-size: 14px; color: var(--muted); padding: 12px; }
+  .pt-collapsed-line { color: var(--muted); font-size: 13px; padding: 8px 4px; }
+  .lv-bars .pt-ph { flex: 0 0 56px; }
+  .lv-bars .pt-ph .b { background: var(--border); opacity: .5; }
+  .lv-xlab .pt-ph { flex: 0 0 56px; font-size: 11px; }
   .lv-bars { display: flex; align-items: flex-end; justify-content: space-around; gap: 20px; height: 260px;
        padding: 10px 10px 0; border-bottom: 1px solid var(--border); position: relative; }
   .lv-bars .col { flex: 1; max-width: 160px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; }
@@ -773,6 +778,14 @@ const PM = LM.map(m => {
 const ptData = PARTNER_LEVELS.map(l => ({ ...l, rows: PM.filter(m => m.plv === l) }))
   .map(l => ({ ...l, s: levelStats(l.rows) }));
 const ptUnassigned = PM.filter(m => !m.plv);
+// Trailing empty tiers (above the highest tier with data) are collapsed into one item.
+const ptTiers = ptData.filter(l => !l.nr), ptNR = ptData.find(l => l.nr);
+let ptTop = -1;
+ptTiers.forEach((l, i) => { if (l.s.n) ptTop = i; });
+const ptShown = ptTiers.slice(0, ptTop + 1);
+const ptCollapsedFrom = ptTiers[ptTop + 1] || null;
+const ptCollapseText = ptCollapsedFrom ? `Partner level ${ptCollapsedFrom.min.toFixed(2)}+ has no match data` : "";
+const ptItems = [...ptShown, ...(ptCollapsedFrom ? [{ collapsed: true, label: ptCollapsedFrom.min.toFixed(2) + "+" }] : []), ptNR];
 
 {
   const parts = [];
@@ -782,7 +795,8 @@ const ptUnassigned = PM.filter(m => !m.plv);
   document.getElementById("ptNote").textContent = parts.join(" ");
 }
 
-document.getElementById("ptCards").innerHTML = ptData.map(l => {
+document.getElementById("ptCards").innerHTML = ptItems.map(l => {
+  if (l.collapsed) return `<div class="lv-card empty pt-collapsed">${ptCollapseText}</div>`;
   const s = l.s;
   const head = `<div class="range">Partner Rating <b>${l.label}</b></div>`;
   if (!s.n) return `<div class="lv-card empty" style="--c:${l.c}">${head}<div class="rate">—</div><div class="wl">No match data</div></div>`;
@@ -804,20 +818,25 @@ document.getElementById("ptCards").innerHTML = ptData.map(l => {
 function drawPartnerBars() {
   const el = document.getElementById("ptBars");
   const pt = parseFloat(getComputedStyle(el).paddingTop) || 10;
-  el.innerHTML = ptData.map(l => `<div class="col" style="--c:${l.c}">
+  el.innerHTML = ptItems.map(l => l.collapsed
+    ? `<div class="col pt-ph"><div class="v">—</div><div class="b" style="height:30%"></div></div>`
+    : `<div class="col" style="--c:${l.c}">
       <div class="v">${l.s.n ? l.s.rate.toFixed(1) + "%" : "—"}</div>
       <div class="b" style="height:${l.s.rate * 0.85}%"></div></div>`).join("")
     + `<div class="ref" style="bottom:${overallRate * 0.85 * Math.max(0, el.clientHeight - pt) / 100}px"><span>Overall ${overallRate.toFixed(1)}%</span></div>`;
-  document.getElementById("ptXlab").innerHTML = ptData.map(l =>
-    `<div><b style="color:var(--text)">${l.label}</b><br>${l.s.w}W - ${l.s.l}L (${l.s.n})</div>`).join("");
+  document.getElementById("ptXlab").innerHTML = ptItems.map(l => l.collapsed
+    ? `<div class="pt-ph"><b style="color:var(--text)">${l.label}</b><br>no match data</div>`
+    : `<div><b style="color:var(--text)">${l.label}</b><br>${l.s.w}W - ${l.s.l}L (${l.s.n})</div>`).join("");
 }
 
 renderTable(document.getElementById("tblPartner"), [
   { key: "order", label: "Partner Rating Tier", html: r => esc(r.name) },
-  ...baseCols.filter(c => c.key !== "delta"), diffCol,
+  ...[...baseCols.filter(c => c.key !== "delta"), diffCol].map(c => c.key === "n" ? c : { ...c, html: r => r.collapsed ? "—" : c.html(r) }),
   { key: "partnerAvg", label: "Actual Partner Avg", num: true, html: r => fmt(r.partnerAvg, 2), sort: r => r.partnerAvg ?? 0 },
   { key: "myAvg", label: "My Avg Rating", num: true, html: r => fmt(r.myAvg, 2), sort: r => r.myAvg ?? 0 },
-], ptData.map((l, i) => ({ name: l.label, order: i, ...l.s, partnerAvg: l.nr ? null : l.s.partnerAvg })), "order", 1);
+], ptItems.map((l, i) => l.collapsed
+  ? { name: l.label, order: i, n: 0, w: 0, l: 0, rate: null, diff: null, myAvg: null, partnerAvg: null, collapsed: true }
+  : { name: l.label, order: i, ...l.s, partnerAvg: l.nr ? null : l.s.partnerAvg }), "order", 1);
 
 const ptMatchCols = [
   { key: "no", label: "#", num: true },
@@ -830,12 +849,13 @@ const ptMatchCols = [
   { key: "pRt", label: "Partner Rating", num: true, html: r => `<b>${r.partnerAvg == null ? "NR" : fmt(r.partnerAvg, 2)}</b>`, sort: r => r.partnerAvg ?? 0 },
   { key: "impact", label: "Rating Δ", num: true, html: r => `<span class="${cls(r.me.impact)}">${signed(r.me.impact)}</span>`, sort: r => r.me.impact ?? 0 },
 ];
-document.getElementById("ptDetails").innerHTML = ptData.map((l, i) => {
+document.getElementById("ptDetails").innerHTML = ptItems.map((l, i) => {
+  if (l.collapsed) return `<div class="pt-collapsed-line">${ptCollapseText}</div>`;
   const s = l.s;
   return `<details class="lv"><summary><span style="color:${l.c}">●</span> Partner Rating ${l.label} — ${s.n} ${s.n === 1 ? "match" : "matches"}, ${s.w}W - ${s.l}L, ${s.rate.toFixed(1)}% win rate</summary>
     <div class="scroll match-scroll"><table id="ptTbl${i}" class="match-cards"></table></div></details>`;
 }).join("");
-ptData.forEach((l, i) => renderTable(document.getElementById(`ptTbl${i}`), ptMatchCols, l.rows, "date", -1));
+ptItems.forEach((l, i) => !l.collapsed && renderTable(document.getElementById(`ptTbl${i}`), ptMatchCols, l.rows, "date", -1));
 
 // ---------- Tab Switching ----------
 function showTab(name) {

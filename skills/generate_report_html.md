@@ -25,6 +25,7 @@
 ### 頁籤「Performance with different level partner」（`#partner`）
 - **Partner Rating**＝搭檔賽前雙打評分，四捨五入到小數第二位後分組；賽前評分缺值者歸入 **NR** 區間（不以賽後評分代替）。
 - 區間：`2.00–2.25`、`2.26–2.50`、…、`3.76–4.00`、`4.01+`、`NR`（定義於 `PARTNER_LEVELS` 陣列）。
+- **尾端空區間收合**：以 9 個非 NR 區間為準，最高有資料區間之上連續沒資料的區間，在卡片、長條圖（灰色佔位欄）、總表（一列，其餘欄位 `—`）、折疊明細（一行不可展開文字）四處合併成一項，文字為 `Partner level x.xx+ has no match data`（`x.xx` 為被收合第一個區間的下限；全部沒資料則為 `2.00+`）。中間的空區間與 NR 不收合。
 - 區間卡片不含 `PF/PA`；總表 `tblPartner` 顯示 `Point Differential`，另有 `Actual Partner Avg`、`My Avg Rating`。
 
 ## 三、驗證方式
