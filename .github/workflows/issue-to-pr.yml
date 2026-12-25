@@ -198,9 +198,18 @@ jobs:
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 
-  # 瀏覽器驗證結束後才通知擁有者 review；驗證沒通過或沒跑完也會通知
+  code-review:
+    needs: solve-issue
+    if: needs.solve-issue.outputs.pr_number != ''
+    uses: ./.github/workflows/pr-review.yml
+    with:
+      pr_number: ${{ needs.solve-issue.outputs.pr_number }}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+  # 瀏覽器驗證與 Code review 都結束後才通知擁有者 review；沒通過或沒跑完也會通知
   request-review:
-    needs: [solve-issue, visual-check]
+    needs: [solve-issue, visual-check, code-review]
     if: ${{ !cancelled() && needs.solve-issue.outputs.pr_number != '' }}
     runs-on: ubuntu-latest
     steps:
@@ -208,13 +217,28 @@ jobs:
         env:
           PR_URL: ${{ needs.solve-issue.outputs.pr_url }}
           PR_NUMBER: ${{ needs.solve-issue.outputs.pr_number }}
-          VERDICT: ${{ needs.visual-check.outputs.verdict }}
+          VISUAL: ${{ needs.visual-check.outputs.verdict }}
+          REVIEW: ${{ needs.code-review.outputs.verdict }}
         run: |
           gh api -X POST "repos/${GH_REPO}/pulls/${PR_NUMBER}/requested_reviewers" \
             -f "reviewers[]=$OWNER" --silent || echo "::warning::無法指定 reviewer"
-          case "$VERDICT" in
-            pass) MSG="✅ @$OWNER PR 已就緒，瀏覽器驗證通過，請 review：$PR_URL" ;;
-            fail) MSG="⚠️ @$OWNER PR 已建立，但瀏覽器驗證發現問題，詳見 PR 留言：$PR_URL" ;;
-            *) MSG="❌ @$OWNER PR 已建立，但瀏覽器驗證沒有完成，請自行確認畫面：$PR_URL" ;;
+          case "$VISUAL" in
+            pass) VISUAL_MSG="✅ 瀏覽器驗證通過" ;;
+            fail) VISUAL_MSG="⚠️ 瀏覽器驗證發現問題" ;;
+            *) VISUAL_MSG="❌ 瀏覽器驗證沒有完成，請自行確認畫面" ;;
           esac
-          gh issue comment "$ISSUE_NUMBER" --body "$MSG"
+          case "$REVIEW" in
+            pass) REVIEW_MSG="✅ Code review 通過" ;;
+            warn) REVIEW_MSG="💡 Code review 通過，附改善建議" ;;
+            fail) REVIEW_MSG="⚠️ Code review 發現必須修正的問題" ;;
+            *) REVIEW_MSG="❌ Code review 沒有完成" ;;
+          esac
+          if [ "$VISUAL" = "pass" ] && { [ "$REVIEW" = "pass" ] || [ "$REVIEW" = "warn" ]; }; then
+            TITLE="PR 已就緒，請 review"
+          else
+            TITLE="PR 已建立，但檢查沒有全部通過，合併前請先看 PR 留言"
+          fi
+          gh issue comment "$ISSUE_NUMBER" --body "@$OWNER $TITLE：$PR_URL
+
+          - $VISUAL_MSG
+          - $REVIEW_MSG"

@@ -2,7 +2,20 @@ name: Code review (Claude)
 
 # 針對非 fork PR 進行自動化 Code Review，檢查程式邏輯、隱私去識別化、安全性與測試，並把結果留言在 PR。
 # 會在 PR 開啟／更新時自動觸發，也可在 Actions 頁面手動輸入 PR 編號執行。
+# agent 開的 PR 由 issue-to-pr.yml 直接呼叫：機器人觸發的 pull_request 執行需要人工核准，而且 claude-code-action 會拒絕。
 on:
+  workflow_call:
+    inputs:
+      pr_number:
+        type: string
+        required: true
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN:
+        required: true
+    outputs:
+      verdict:
+        description: pass、warn、fail，或空字串（審查未完成）
+        value: ${{ jobs.code-review.outputs.verdict }}
   pull_request:
     types: [opened, synchronize, reopened]
   workflow_dispatch:
@@ -17,18 +30,24 @@ permissions:
   issues: read
   pull-requests: write
 
-concurrency:
-  group: pr-review-${{ github.event.pull_request.number || inputs.pr_number }}
-  cancel-in-progress: true
-
 jobs:
   code-review:
-    # 公開 repo 防護：拒絕外部 fork PR，避免外人的 PR 內容存取 repo secrets
+    # 公開 repo 防護：拒絕外部 fork PR，避免外人的 PR 內容存取 repo secrets。
+    # 有 pr_number 表示手動執行或由 issue-to-pr.yml 呼叫（fork PR 會在後面的步驟擋下）
     if: >-
-      github.event_name == 'workflow_dispatch' ||
-      github.event.pull_request.head.repo.full_name == github.repository
+      inputs.pr_number ||
+      (
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        github.actor != 'github-actions[bot]'
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # 放在 job 層級，避免被略過的執行取消進行中的審查
+    concurrency:
+      group: pr-review-${{ github.event.pull_request.number || inputs.pr_number }}
+      cancel-in-progress: true
+    outputs:
+      verdict: ${{ steps.report.outputs.verdict }}
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -160,6 +179,7 @@ jobs:
             - **自動化檢查狀態**（引用 `review/checks.txt` 實際結果）
 
       - name: Post code review comment on PR
+        id: report
         if: always()
         env:
           OUTPUT: ${{ steps.claude.outputs.structured_output }}
@@ -173,6 +193,8 @@ jobs:
             *) TITLE="⚠️ Claude Code Review 未完成，請檢查執行紀錄" ;;
           esac
 
+          echo "verdict=$VERDICT" >> "$GITHUB_OUTPUT"
+
           BODY="## $TITLE
 
           $REPORT
@@ -183,6 +205,7 @@ jobs:
           printf '%s\n' "$BODY" >> "$GITHUB_STEP_SUMMARY"
           gh pr comment "$PR_NUMBER" --body "$BODY"
 
-          if [ "$VERDICT" = "fail" ]; then
+          # 由 issue-to-pr.yml 呼叫時，結果改由通知步驟回報，不讓整個流程變成失敗
+          if [ "$VERDICT" = "fail" ] && [ "$GITHUB_EVENT_NAME" != "issues" ]; then
             exit 1
           fi

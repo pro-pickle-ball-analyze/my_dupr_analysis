@@ -50,7 +50,7 @@ git push
 
 ## Claude 自動化流程（PR Review / 視覺檢查 / 上線後檢查）
 
-- **Issue 自動開發（`agent` label）**：由 repo 擁有者開 issue 並貼上 `agent` label 後，`.github/workflows/issue-to-pr.yml` 會讓 Claude 讀 issue、修改程式、執行檢查並開 PR。接著 `.github/workflows/visual-check.yml` 會由另一個 Claude agent 用瀏覽器比對修改前後的報表（電腦與手機寬度），把結果留言在 PR，最後才通知擁有者 review。PR 不會自動合併。
+- **Issue 自動開發（`agent` label）**：由 repo 擁有者開 issue 並貼上 `agent` label 後，`.github/workflows/issue-to-pr.yml` 會讓 Claude 讀 issue、修改程式、執行檢查並開 PR。接著 `.github/workflows/visual-check.yml` 會由另一個 Claude agent 用瀏覽器比對修改前後的報表（電腦與手機寬度），`.github/workflows/pr-review.yml` 也會同時審查程式碼；兩者都把結果留言在 PR，全部結束後才通知擁有者 review。PR 不會自動合併。
 - **PR 自動 Code Review**：`.github/workflows/pr-review.yml` 會在非 fork 的 PR 開啟或更新時自動執行測試並呼叫 Claude 審查程式碼、隱私去識別化與安全性，將結果留言在 PR（也可到 Actions → **Code review (Claude)** 手動輸入 PR 編號重跑）。
 - **PR 瀏覽器視覺驗證**：對任何非 fork PR 皆可手動觸發 Actions → **Visual check (Claude)** → Run workflow，輸入 PR 編號。
 - **GitHub Pages 上線後檢查**：`.github/workflows/deploy-pages.yml` 部署完成後，會自動執行 `verify-live` job，以無頭 Chrome 實際開啟線上 `github.io` 網址截圖（電腦與手機版），檢查 HTTP 200、JS 錯誤與隱私並交由 Claude 產出上線驗證報告（顯示於該次 Actions Run 的 Summary）。
