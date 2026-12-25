@@ -65,7 +65,7 @@ git push
 ### 大功能：先討論再實作（`agent-plan` label）
 
 1. 開 issue 後貼上 `agent-plan` label。Claude 只讀程式碼，在 issue 留言提出計畫、驗收方式與需要決定的問題。
-2. 留言並寫上 `@claude` 回覆，Claude 會依完整討論更新計畫，可以來回多次。
+2. 留言並寫上 `@claude` 回覆（事後編輯補上也可以），Claude 會依完整討論更新計畫，可以來回多次。
 3. 確認後貼上 `agent` label，就會依討論結果實作並開 PR。
 
 只有 repo 擁有者的 label 與留言能觸發；其他人的留言不會交給 Claude。
