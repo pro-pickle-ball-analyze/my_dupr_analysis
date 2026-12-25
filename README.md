@@ -22,7 +22,7 @@ python generate_report.py
 執行後會自動：
 - 更新根目錄介紹展示頁 `site/index.html`（虛構示範資料）
 - 依每位球員的英文姓名計算 URL-safe Base64 子目錄，產出 `site/<Base64>/index.html`
-- 在終端機印出每位球員的完整網址（支援 `#overview` 與 `#level`）
+- 在終端機印出每位球員的完整網址（支援 `#overview`、`#level` 與 `#partner`）
 
 ### 3. 推送部署到 GitHub Pages
 ```powershell

@@ -104,6 +104,11 @@
   .lv-card dl { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; margin: 0; font-size: 13px; }
   .lv-card dt { color: var(--muted); } .lv-card dd { margin: 0; text-align: right; font-weight: 600; }
   .lv-card.empty .rate { color: var(--muted); }
+  .lv-card.pt-collapsed { grid-column: 1 / -1; border-top-color: var(--border); opacity: .7; text-align: center; font-size: 14px; color: var(--muted); padding: 12px; }
+  .pt-collapsed-line { color: var(--muted); font-size: 13px; padding: 8px 4px; }
+  .lv-bars .pt-ph { flex: 0 0 56px; }
+  .lv-bars .pt-ph .b { background: var(--border); opacity: .5; }
+  .lv-xlab .pt-ph { flex: 0 0 56px; font-size: 11px; }
   .lv-bars { display: flex; align-items: flex-end; justify-content: space-around; gap: 20px; height: 260px;
        padding: 10px 10px 0; border-bottom: 1px solid var(--border); position: relative; }
   .lv-bars .col { flex: 1; max-width: 160px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; }
@@ -114,6 +119,9 @@
        background: var(--panel); padding: 1px 6px; border-radius: 4px; }
   .lv-xlab { display: flex; justify-content: space-around; gap: 20px; padding: 6px 10px 0; }
   .lv-xlab div { flex: 1; max-width: 160px; text-align: center; font-size: 13px; color: var(--muted); }
+  .pt-chart { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .pt-chart .lv-bars, .pt-chart .lv-xlab { min-width: 640px; }
+  .pt-chart .lv-bars .col, .pt-chart .lv-xlab div { max-width: 110px; }
   details.lv { border: 1px solid var(--border); border-radius: 10px; margin-top: 10px; overflow: hidden; }
   details.lv summary { cursor: pointer; padding: 10px 14px; background: var(--panel2); font-weight: 600; line-height: 1.45; }
   details.lv .scroll { max-height: 360px; }
@@ -188,12 +196,14 @@
     table.match-cards td[data-k="opps"] { grid-column: 1 / -1; grid-row: 5; }
     table.match-cards td[data-k="pre"] { grid-column: 1 / 3; grid-row: 6; color: var(--muted); font-size: 12px; padding-top: 6px; border-top: 1px solid rgba(51,65,85,.6); }
     table.match-cards td[data-k="post"] { grid-column: 3; grid-row: 6; text-align: right; font-size: 12px; padding-top: 6px; border-top: 1px solid rgba(51,65,85,.6); }
+    table.match-cards td[data-k="pRt"] { grid-column: 1 / -1; grid-row: 6; font-size: 12px; padding-top: 6px; border-top: 1px solid rgba(51,65,85,.6); }
     table.match-cards td[data-k="oppAvg"] { grid-column: 1 / -1; grid-row: 6; font-size: 12px; padding-top: 6px; border-top: 1px solid rgba(51,65,85,.6); }
     table.match-cards td[data-k="partner"]::before,
     table.match-cards td[data-k="opps"]::before,
     table.match-cards td[data-k="pre"]::before,
     table.match-cards td[data-k="post"]::before,
-    table.match-cards td[data-k="oppAvg"]::before {
+    table.match-cards td[data-k="oppAvg"]::before,
+    table.match-cards td[data-k="pRt"]::before {
       content: attr(data-label) ": "; color: var(--muted); font-weight: 500;
     }
 
@@ -211,6 +221,7 @@
     .lv-bars .ref span { font-size: 10.5px; }
     .lv-xlab { gap: 10px; padding: 6px 4px 0; }
     .lv-xlab div { font-size: 11px; line-height: 1.35; }
+    .pt-chart .lv-bars, .pt-chart .lv-xlab { min-width: 600px; }
     details.lv summary { padding: 11px 12px; font-size: 13.5px; }
     details.lv .match-scroll { padding: 10px; }
     footer { font-size: 11.5px; margin-top: 22px; }
@@ -261,6 +272,7 @@
   <nav class="tabs" id="tabs">
     <button data-tab="overview" class="active">Overview</button>
     <button data-tab="level">Performance vs different level</button>
+    <button data-tab="partner">Performance with different level partner</button>
   </nav>
 
   <section class="tab active" id="tab-overview">
@@ -314,6 +326,29 @@
     <div class="panel">
       <h2>Matches by Opponent Level <small>Tap to expand</small></h2>
       <div id="lvDetails"></div>
+    </div>
+  </section>
+
+  <section class="tab" id="tab-partner">
+    <div class="note-box">
+      🤝 <b>Partner Rating</b> = my partner's pre-match doubles rating (rounded to 2 decimal places). Matches where the partner's pre-match rating is missing are grouped as <b>NR</b> (not rated).
+      <span id="ptNote"></span>
+    </div>
+    <div class="lv-cards" id="ptCards"></div>
+    <div class="panel">
+      <h2>Win Rate by Partner Level <small>Dashed line = overall win rate</small></h2>
+      <div class="pt-chart">
+        <div class="lv-bars" id="ptBars"></div>
+        <div class="lv-xlab" id="ptXlab"></div>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>Summary Table <span class="scroll-hint">Swipe →</span></h2>
+      <div class="scroll"><table id="tblPartner"></table></div>
+    </div>
+    <div class="panel">
+      <h2>Matches by Partner Level <small>Tap to expand</small></h2>
+      <div id="ptDetails"></div>
     </div>
   </section>
 
@@ -720,18 +755,124 @@ det.innerHTML = detailGroups.map((g, i) => {
 }).join("") + `<div style="color:var(--muted);font-size:12px;margin-top:8px">* Pre-match rating unavailable for this opponent; post-match rating used instead.</div>`;
 detailGroups.forEach((g, i) => renderTable(document.getElementById(`lvTbl${i}`), lvMatchCols, g.rows, "date", -1));
 
+// ================= Performance with different level partner =================
+const PARTNER_LEVELS = [
+  { key: "p1", label: "2.00 – 2.25", min: 2.00, max: 2.25, c: "#22c55e" },
+  { key: "p2", label: "2.26 – 2.50", min: 2.26, max: 2.50, c: "#84cc16" },
+  { key: "p3", label: "2.51 – 2.75", min: 2.51, max: 2.75, c: "#f59e0b" },
+  { key: "p4", label: "2.76 – 3.00", min: 2.76, max: 3.00, c: "#f97316" },
+  { key: "p5", label: "3.01 – 3.25", min: 3.01, max: 3.25, c: "#ef4444" },
+  { key: "p6", label: "3.26 – 3.50", min: 3.26, max: 3.50, c: "#ec4899" },
+  { key: "p7", label: "3.51 – 3.75", min: 3.51, max: 3.75, c: "#a855f7" },
+  { key: "p8", label: "3.76 – 4.00", min: 3.76, max: 4.00, c: "#6366f1" },
+  { key: "p9", label: "4.01+", min: 4.01, max: Infinity, c: "#38bdf8" },
+  { key: "nr", label: "NR", nr: true, c: "#94a3b8" },
+];
+const PM = LM.map(m => {
+  const pr = m.partner?.pre;
+  const partnerAvg = pr == null ? null : Math.round(pr * 100) / 100;
+  const plv = partnerAvg == null ? PARTNER_LEVELS.find(l => l.nr)
+    : PARTNER_LEVELS.find(l => !l.nr && partnerAvg >= l.min && partnerAvg <= l.max) || null;
+  return { ...m, partnerAvg, plv };
+});
+const ptData = PARTNER_LEVELS.map(l => ({ ...l, rows: PM.filter(m => m.plv === l) }))
+  .map(l => ({ ...l, s: levelStats(l.rows) }));
+const ptUnassigned = PM.filter(m => !m.plv);
+// Trailing empty tiers (above the highest tier with data) are collapsed into one item.
+const ptTiers = ptData.filter(l => !l.nr), ptNR = ptData.find(l => l.nr);
+let ptTop = -1;
+ptTiers.forEach((l, i) => { if (l.s.n) ptTop = i; });
+const ptShown = ptTiers.slice(0, ptTop + 1);
+const ptCollapsedFrom = ptTiers[ptTop + 1] || null;
+const ptCollapseText = ptCollapsedFrom ? `Partner level ${ptCollapsedFrom.min.toFixed(2)}+ has no match data` : "";
+const ptItems = [...ptShown, ...(ptCollapsedFrom ? [{ collapsed: true, label: ptCollapsedFrom.min.toFixed(2) + "+" }] : []), ptNR];
+
+{
+  const parts = [];
+  const nr = ptData.find(l => l.nr).rows.length;
+  if (nr) parts.push(`${nr} ${nr === 1 ? "match" : "matches"} had no partner pre-match rating (NR).`);
+  if (ptUnassigned.length) parts.push(`${ptUnassigned.length} ${ptUnassigned.length === 1 ? "match" : "matches"} had a partner rating below 2.00 and ${ptUnassigned.length === 1 ? "is" : "are"} excluded.`);
+  document.getElementById("ptNote").textContent = parts.join(" ");
+}
+
+document.getElementById("ptCards").innerHTML = ptItems.map(l => {
+  if (l.collapsed) return `<div class="lv-card empty pt-collapsed">${ptCollapseText}</div>`;
+  const s = l.s;
+  const head = `<div class="range">Partner Rating <b>${l.label}</b></div>`;
+  if (!s.n) return `<div class="lv-card empty" style="--c:${l.c}">${head}<div class="rate">—</div><div class="wl">No match data</div></div>`;
+  return `<div class="lv-card" style="--c:${l.c}">
+    ${head}
+    <div class="rate">${s.rate.toFixed(1)}%</div>
+    <div class="wl"><span class="pos">${s.w}W</span> / <span class="neg">${s.l}L</span> · ${s.n} ${s.n === 1 ? "match" : "matches"} (${pct(s.n, M.length).toFixed(0)}%)</div>
+    <div class="meter"><div style="width:${s.rate}%"></div></div>
+    <dl>
+      <dt>Point Diff (per match)</dt><dd class="${cls(s.diff)}">${s.diff > 0 ? "+" : ""}${s.diff} (${s.diff / s.n > 0 ? "+" : ""}${(s.diff / s.n).toFixed(1)})</dd>
+      <dt>Total Rating Δ</dt><dd class="${cls(s.delta)}">${signed(s.delta)}</dd>
+      <dt>Avg Partner Rating</dt><dd>${fmt(l.nr ? null : s.partnerAvg, 2)}</dd>
+      <dt>My Avg Pre-Match Rating</dt><dd>${fmt(s.myAvg, 2)}</dd>
+      <dt>Avg Opponent Rating</dt><dd>${fmt(s.oppAvg, 2)}</dd>
+    </dl>
+  </div>`;
+}).join("");
+
+function drawPartnerBars() {
+  const el = document.getElementById("ptBars");
+  const pt = parseFloat(getComputedStyle(el).paddingTop) || 10;
+  el.innerHTML = ptItems.map(l => l.collapsed
+    ? `<div class="col pt-ph"><div class="v">—</div><div class="b" style="height:30%"></div></div>`
+    : `<div class="col" style="--c:${l.c}">
+      <div class="v">${l.s.n ? l.s.rate.toFixed(1) + "%" : "—"}</div>
+      <div class="b" style="height:${l.s.rate * 0.85}%"></div></div>`).join("")
+    + `<div class="ref" style="bottom:${overallRate * 0.85 * Math.max(0, el.clientHeight - pt) / 100}px"><span>Overall ${overallRate.toFixed(1)}%</span></div>`;
+  document.getElementById("ptXlab").innerHTML = ptItems.map(l => l.collapsed
+    ? `<div class="pt-ph"><b style="color:var(--text)">${l.label}</b><br>no match data</div>`
+    : `<div><b style="color:var(--text)">${l.label}</b><br>${l.s.w}W - ${l.s.l}L (${l.s.n})</div>`).join("");
+}
+
+renderTable(document.getElementById("tblPartner"), [
+  { key: "order", label: "Partner Rating Tier", html: r => esc(r.name) },
+  ...[...baseCols.filter(c => c.key !== "delta"), diffCol].map(c => c.key === "n" ? c : { ...c, html: r => r.collapsed ? "—" : c.html(r) }),
+  { key: "partnerAvg", label: "Actual Partner Avg", num: true, html: r => fmt(r.partnerAvg, 2), sort: r => r.partnerAvg ?? 0 },
+  { key: "myAvg", label: "My Avg Rating", num: true, html: r => fmt(r.myAvg, 2), sort: r => r.myAvg ?? 0 },
+], ptItems.map((l, i) => l.collapsed
+  ? { name: l.label, order: i, n: 0, w: 0, l: 0, rate: null, diff: null, myAvg: null, partnerAvg: null, collapsed: true }
+  : { name: l.label, order: i, ...l.s, partnerAvg: l.nr ? null : l.s.partnerAvg }), "order", 1);
+
+const ptMatchCols = [
+  { key: "no", label: "#", num: true },
+  { key: "date", label: "Date", sort: r => r.no },
+  { key: "event", label: "Event", tdClass: "event", html: r => { const ev = eventName(r.event); return `<span title="${esc(ev)}">${esc(ev)}</span>`; }, sort: r => eventName(r.event) },
+  { key: "win", label: "Result", html: r => `<span class="badge ${r.win ? "w" : "l"}">${r.win ? "W" : "L"}</span>` },
+  { key: "score", label: "Score", html: r => `<span class="score">${scoreStr(r)}</span>`, sort: r => ptsFor(r) - ptsAgainst(r) },
+  { key: "partner", label: "Partner", html: r => playerHtml(r.partner), sort: r => r.partner?.name || "" },
+  { key: "opps", label: "Opponents", html: r => r.opps.map(playerHtml).join(" &nbsp; "), sort: r => r.opps.map(p => p.name).join() },
+  { key: "pRt", label: "Partner Rating", num: true, html: r => `<b>${r.partnerAvg == null ? "NR" : fmt(r.partnerAvg, 2)}</b>`, sort: r => r.partnerAvg ?? 0 },
+  { key: "impact", label: "Rating Δ", num: true, html: r => `<span class="${cls(r.me.impact)}">${signed(r.me.impact)}</span>`, sort: r => r.me.impact ?? 0 },
+];
+document.getElementById("ptDetails").innerHTML = ptItems.map((l, i) => {
+  if (l.collapsed) return `<div class="pt-collapsed-line">${ptCollapseText}</div>`;
+  const s = l.s;
+  return `<details class="lv"><summary><span style="color:${l.c}">●</span> Partner Rating ${l.label} — ${s.n} ${s.n === 1 ? "match" : "matches"}, ${s.w}W - ${s.l}L, ${s.rate.toFixed(1)}% win rate</summary>
+    <div class="scroll match-scroll"><table id="ptTbl${i}" class="match-cards"></table></div></details>`;
+}).join("");
+ptItems.forEach((l, i) => !l.collapsed && renderTable(document.getElementById(`ptTbl${i}`), ptMatchCols, l.rows, "date", -1));
+
 // ---------- Tab Switching ----------
 function showTab(name) {
   clearChartHighlight();
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
   document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.id === "tab-" + name));
-  if (name === "overview") drawChart(); else drawLevelBars();
+  if (name === "overview") drawChart(); else if (name === "level") drawLevelBars(); else drawPartnerBars();
   if (location.hash !== "#" + name) history.replaceState(null, "", "#" + name);
 }
 document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
-addEventListener("hashchange", () => showTab(location.hash === "#level" ? "level" : "overview"));
-addEventListener("resize", () => { if (document.getElementById("tab-level").classList.contains("active")) drawLevelBars(); });
-showTab(location.hash === "#level" ? "level" : "overview");
+const tabFromHash = () => ({ "#level": "level", "#partner": "partner" })[location.hash] || "overview";
+addEventListener("hashchange", () => showTab(tabFromHash()));
+addEventListener("resize", () => {
+  if (document.getElementById("tab-level").classList.contains("active")) drawLevelBars();
+  if (document.getElementById("tab-partner").classList.contains("active")) drawPartnerBars();
+});
+showTab(tabFromHash());
 
 document.getElementById("footer").textContent = "Data source: DUPR Doubles Match History · Small numbers next to player names indicate pre-match doubles ratings";
 </script>

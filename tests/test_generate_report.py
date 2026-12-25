@@ -110,6 +110,9 @@ class Base64MultiPlayerTest(unittest.TestCase):
         html = gr.render_html(demo)
         for forbidden in ("Tony Tsai", "Chen Yugu", "George Lin", "西松", "TPEPA", "7285964393", "5483727290"):
             self.assertNotIn(forbidden, html)
+        self.assertIn('id="tab-partner"', html)
+        self.assertIn('data-tab="partner"', html)
+        self.assertIn("PARTNER_LEVELS", html)
         if shutil.which("node"):
             res = subprocess.run(
                 ["node", "-e", "const s=require('fs').readFileSync(0,'utf8');new Function(s.split('<script>')[1].split('</script>')[0]);"],

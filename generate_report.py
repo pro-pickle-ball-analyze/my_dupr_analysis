@@ -2,7 +2,7 @@
 
 架構:
     site/index.html                  根目錄介紹與展示頁（純虛構示範資料，不含任何真實球員數據）
-    site/<Base64(英文姓名)>/index.html  每位球員的獨立報表頁（網址為 .../<Base64>/#level）
+    site/<Base64(英文姓名)>/index.html  每位球員的獨立報表頁（網址為 .../<Base64>/#level 或 #partner）
 
 用法:
     python generate_report.py                      # 掃描 my_match_history/*.json，產出展示頁與所有球員頁
