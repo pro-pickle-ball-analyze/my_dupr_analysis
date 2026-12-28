@@ -309,8 +309,7 @@
   </section>
 
   <section class="tab" id="tab-level">
-    <div class="note-box">
-      📐 <b>Opponent Avg Rating</b> = average of both opponents' pre-match doubles ratings (rounded to 2 decimal places); if a pre-match rating is missing, their post-match rating is used instead.
+    <div class="note-box" id="lvNoteBox" hidden>
       <span id="lvNote"></span>
     </div>
     <div class="lv-cards" id="lvCards"></div>
@@ -330,8 +329,7 @@
   </section>
 
   <section class="tab" id="tab-partner">
-    <div class="note-box">
-      🤝 <b>Partner Rating</b> = my partner's pre-match doubles rating (rounded to 2 decimal places). Matches where the partner's pre-match rating is missing are grouped as <b>NR</b> (not rated).
+    <div class="note-box" id="ptNoteBox" hidden>
       <span id="ptNote"></span>
     </div>
     <div class="lv-cards" id="ptCards"></div>
@@ -681,12 +679,11 @@ const othersNA = others.filter(m => m.oppAvg == null);
 // Note
 {
   const parts = [];
-  const fb = LM.filter(m => m.fallback).length;
-  if (fb) parts.push(`${fb} ${fb === 1 ? "match" : "matches"} used a post-match rating fallback for an opponent.`);
   if (othersBelow.length) parts.push(`${othersBelow.length} additional ${othersBelow.length === 1 ? "match" : "matches"} had opponent avg below ${minLv.toFixed(2)}.`);
   if (othersAbove.length) parts.push(`${othersAbove.length} additional ${othersAbove.length === 1 ? "match" : "matches"} had opponent avg above ${maxLv.toFixed(2)} (${othersAbove.filter(m => m.win).length}W - ${othersAbove.filter(m => !m.win).length}L), excluded from the tiers above.`);
   if (othersNA.length) parts.push(`${othersNA.length} ${othersNA.length === 1 ? "match" : "matches"} had no opponent rating available.`);
   document.getElementById("lvNote").textContent = parts.join(" ");
+  document.getElementById("lvNoteBox").hidden = !parts.length;
 }
 
 // Cards
@@ -789,10 +786,9 @@ const ptItems = [...ptShown, ...(ptCollapsedFrom ? [{ collapsed: true, label: pt
 
 {
   const parts = [];
-  const nr = ptData.find(l => l.nr).rows.length;
-  if (nr) parts.push(`${nr} ${nr === 1 ? "match" : "matches"} had no partner pre-match rating (NR).`);
   if (ptUnassigned.length) parts.push(`${ptUnassigned.length} ${ptUnassigned.length === 1 ? "match" : "matches"} had a partner rating below 2.00 and ${ptUnassigned.length === 1 ? "is" : "are"} excluded.`);
   document.getElementById("ptNote").textContent = parts.join(" ");
+  document.getElementById("ptNoteBox").hidden = !parts.length;
 }
 
 document.getElementById("ptCards").innerHTML = ptItems.map(l => {
