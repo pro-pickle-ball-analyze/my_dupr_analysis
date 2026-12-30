@@ -114,9 +114,6 @@
   .lv-bars .col { flex: 1; max-width: 160px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; }
   .lv-bars .b { width: 100%; border-radius: 8px 8px 0 0; background: var(--c); min-height: 2px; transition: height .4s; }
   .lv-bars .v { font-weight: 700; margin-bottom: 4px; }
-  .lv-bars .ref { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--muted); pointer-events: none; z-index: 2; }
-  .lv-bars .ref span { position: absolute; right: 4px; top: -20px; font-size: 11px; color: var(--muted);
-       background: var(--panel); padding: 1px 6px; border-radius: 4px; }
   .lv-xlab { display: flex; justify-content: space-around; gap: 20px; padding: 6px 10px 0; }
   .lv-xlab div { flex: 1; max-width: 160px; text-align: center; font-size: 13px; color: var(--muted); }
   .pt-chart { overflow-x: auto; -webkit-overflow-scrolling: touch; }
@@ -218,7 +215,6 @@
     .lv-card dl { font-size: 12.5px; gap: 4px 8px; }
     .lv-bars { gap: 10px; height: 200px; padding: 20px 4px 0; }
     .lv-bars .v { font-size: 12.5px; }
-    .lv-bars .ref span { font-size: 10.5px; }
     .lv-xlab { gap: 10px; padding: 6px 4px 0; }
     .lv-xlab div { font-size: 11px; line-height: 1.35; }
     .pt-chart .lv-bars, .pt-chart .lv-xlab { min-width: 600px; }
@@ -314,7 +310,7 @@
     </div>
     <div class="lv-cards" id="lvCards"></div>
     <div class="panel">
-      <h2>Win Rate by Opponent Level <small>Dashed line = overall win rate</small></h2>
+      <h2>Win Rate by Opponent Level</h2>
       <div class="lv-bars" id="lvBars"></div>
       <div class="lv-xlab" id="lvXlab"></div>
     </div>
@@ -334,7 +330,7 @@
     </div>
     <div class="lv-cards" id="ptCards"></div>
     <div class="panel">
-      <h2>Win Rate by Partner Level <small>Dashed line = overall win rate</small></h2>
+      <h2>Win Rate by Partner Level</h2>
       <div class="pt-chart">
         <div class="lv-bars" id="ptBars"></div>
         <div class="lv-xlab" id="ptXlab"></div>
@@ -709,11 +705,9 @@ document.getElementById("lvCards").innerHTML = lvData.map(l => {
 // Bar Chart
 function drawLevelBars() {
   const el = document.getElementById("lvBars");
-  const pt = parseFloat(getComputedStyle(el).paddingTop) || 10;
   el.innerHTML = lvData.map(l => `<div class="col" style="--c:${l.c}">
       <div class="v">${l.s.n ? l.s.rate.toFixed(1) + "%" : "—"}</div>
-      <div class="b" style="height:${l.s.rate * 0.85}%"></div></div>`).join("")
-    + `<div class="ref" style="bottom:${overallRate * 0.85 * Math.max(0, el.clientHeight - pt) / 100}px"><span>Overall ${overallRate.toFixed(1)}%</span></div>`;
+      <div class="b" style="height:${l.s.rate * 0.85}%"></div></div>`).join("");
   document.getElementById("lvXlab").innerHTML = lvData.map(l =>
     `<div><b style="color:var(--text)">${l.label}</b><br>${l.s.w}W - ${l.s.l}L (${l.s.n})</div>`).join("");
 }
@@ -813,13 +807,11 @@ document.getElementById("ptCards").innerHTML = ptItems.map(l => {
 
 function drawPartnerBars() {
   const el = document.getElementById("ptBars");
-  const pt = parseFloat(getComputedStyle(el).paddingTop) || 10;
   el.innerHTML = ptItems.map(l => l.collapsed
     ? `<div class="col pt-ph"><div class="v">—</div><div class="b" style="height:30%"></div></div>`
     : `<div class="col" style="--c:${l.c}">
       <div class="v">${l.s.n ? l.s.rate.toFixed(1) + "%" : "—"}</div>
-      <div class="b" style="height:${l.s.rate * 0.85}%"></div></div>`).join("")
-    + `<div class="ref" style="bottom:${overallRate * 0.85 * Math.max(0, el.clientHeight - pt) / 100}px"><span>Overall ${overallRate.toFixed(1)}%</span></div>`;
+      <div class="b" style="height:${l.s.rate * 0.85}%"></div></div>`).join("");
   document.getElementById("ptXlab").innerHTML = ptItems.map(l => l.collapsed
     ? `<div class="pt-ph"><b style="color:var(--text)">${l.label}</b><br>no match data</div>`
     : `<div><b style="color:var(--text)">${l.label}</b><br>${l.s.w}W - ${l.s.l}L (${l.s.n})</div>`).join("");
