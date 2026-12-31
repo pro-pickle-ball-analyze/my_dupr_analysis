@@ -206,6 +206,6 @@ jobs:
           gh pr comment "$PR_NUMBER" --body "$BODY"
 
           # 由 issue-to-pr.yml 呼叫時，結果改由通知步驟回報，不讓整個流程變成失敗
-          if [ "$VERDICT" = "fail" ] && [ "$GITHUB_EVENT_NAME" != "issues" ]; then
+          if [ "$VERDICT" = "fail" ] && [ "$GITHUB_EVENT_NAME" != "issues" ] && [ "$GITHUB_EVENT_NAME" != "issue_comment" ]; then
             exit 1
           fi

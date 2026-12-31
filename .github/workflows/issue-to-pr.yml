@@ -1,17 +1,42 @@
 name: Issue to PR (Claude)
 run-name: "實作 Issue #${{ github.event.issue.number }}：${{ github.event.issue.title }}"
 
+# 貼上 `agent` label 後開始實作；之後擁有者在 issue 留言並寫上 @claude，就會接續未合併的 PR 修改。
 on:
   issues:
     types: [labeled]
+  issue_comment:
+    types: [created, edited]
 
 permissions:
   contents: write
   pull-requests: write
   issues: write
 
+# 同一個 issue 依序執行。條件與 solve-issue 的 if 相同（修改時兩邊要一起改）：
+# 不符條件的事件各自一組，避免一般留言或外人的留言把排隊中的執行擠掉
 concurrency:
-  group: issue-to-pr-${{ github.event.issue.number }}
+  group: >-
+    issue-to-pr-${{
+      (
+        github.actor == github.repository_owner &&
+        github.event.issue.user.login == github.repository_owner &&
+        (
+          (github.event_name == 'issues' && github.event.label.name == 'agent') ||
+          (
+            github.event_name == 'issue_comment' &&
+            !github.event.issue.pull_request &&
+            github.event.issue.state == 'open' &&
+            contains(github.event.issue.labels.*.name, 'agent') &&
+            contains(github.event.comment.body, '@claude') &&
+            (
+              github.event.action == 'created' ||
+              (github.event.changes.body && !contains(github.event.changes.body.from, '@claude'))
+            )
+          )
+        )
+      ) && github.event.issue.number || github.run_id
+    }}
   cancel-in-progress: false
 
 env:
@@ -24,12 +49,26 @@ env:
 
 jobs:
   solve-issue:
-    # 此 repo 是公開的：只處理由 repo 擁有者建立、且由擁有者貼上 `agent` label 的 issue，
-    # 避免外人的 issue 內容變成 agent 的指令。
+    # 此 repo 是公開的：只處理由 repo 擁有者建立的 issue，且只有擁有者的 label 與留言能觸發，
+    # 避免外人的 issue 內容變成 agent 的指令。PR 留言不處理。
+    # 編輯留言時，只有這次編輯才補上 @claude 的會觸發，避免改錯字就重跑
     if: >-
-      github.event.label.name == 'agent' &&
       github.actor == github.repository_owner &&
-      github.event.issue.user.login == github.repository_owner
+      github.event.issue.user.login == github.repository_owner &&
+      (
+        (github.event_name == 'issues' && github.event.label.name == 'agent') ||
+        (
+          github.event_name == 'issue_comment' &&
+          !github.event.issue.pull_request &&
+          github.event.issue.state == 'open' &&
+          contains(github.event.issue.labels.*.name, 'agent') &&
+          contains(github.event.comment.body, '@claude') &&
+          (
+            github.event.action == 'created' ||
+            (github.event.changes.body && !contains(github.event.changes.body.from, '@claude'))
+          )
+        )
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 60
     outputs:
@@ -47,9 +86,15 @@ jobs:
           fi
 
       - name: Notify issue started
+        env:
+          COMMENT_ID: ${{ github.event.comment.id }}
         run: |
+          # 由留言觸發時，以 👀 表示已收到
+          if [ -n "$COMMENT_ID" ]; then
+            gh api -X POST "repos/$GH_REPO/issues/comments/$COMMENT_ID/reactions" -f content=eyes --silent || true
+          fi
           gh issue comment "$ISSUE_NUMBER" \
-            --body "🤖 Claude 已開始處理此 issue，完成後會自動建立 PR。[查看執行紀錄]($RUN_URL)"
+            --body "🤖 Claude 已開始處理此 issue，完成後會自動建立 PR；若已有未合併的 PR，會接續同一個 PR 修改。[查看執行紀錄]($RUN_URL)"
 
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -96,6 +141,8 @@ jobs:
             完整的 issue 與討論串在 .agent/discussion.md，請先讀完。
             若其中有實作計畫，請依最新版計畫實作；擁有者在計畫之後的留言優先於計畫。
             若有擁有者沒回答的問題，採用計畫中的建議，並在最後的回覆說明你採用了什麼。
+            ${{ github.event.comment && format('這次是由擁有者 {0} 的留言觸發，請以該則留言的要求為主。', github.event.comment.created_at) || '' }}
+            ${{ env.PR_URL && '目前的分支已有未合併的 PR，請先用 git log 與 git diff origin/main...HEAD --stat 了解已完成的修改，再依擁有者最新的留言接續調整，不要重做或還原沒被要求更改的部分。' || '' }}
 
             請依以下步驟執行：
             1. 先閱讀 README.md、skills/ 與相關程式碼，理解現有實作與慣例。
@@ -148,7 +195,10 @@ jobs:
             gh issue comment "$ISSUE_NUMBER" \
               --body "⚠️ @$OWNER Claude 執行完成，但沒有修改任何檔案，因此沒有新的 commit。[查看執行紀錄]($RUN_URL)
 
-          $SUMMARY"
+          $SUMMARY
+
+          ---
+          要補充說明或繼續修改，請在此 issue 留言並寫上 \`@claude\`。"
             exit 0
           fi
 
@@ -190,7 +240,7 @@ jobs:
           gh issue comment "$ISSUE_NUMBER" \
             --body "❌ @$OWNER 自動處理失敗，請檢查執行紀錄：$RUN_URL
 
-          修正後，移除再重新貼上 \`agent\` label 即可重試。"
+          修正後，留言並寫上 \`@claude\` 即可重試。"
 
   visual-check:
     needs: solve-issue
@@ -244,4 +294,6 @@ jobs:
           gh issue comment "$ISSUE_NUMBER" --body "@$OWNER $TITLE：$PR_URL
 
           - $VISUAL_MSG
-          - $REVIEW_MSG"
+          - $REVIEW_MSG
+
+          要繼續修改，請在此 issue 留言並寫上 \`@claude\`，會接續同一個 PR。"

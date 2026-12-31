@@ -60,12 +60,12 @@ git push
 1. 在自己的電腦執行 `claude setup-token`，將產生的 token 存為 repo secret `CLAUDE_CODE_OAUTH_TOKEN`（Settings → Secrets and variables → Actions）。
 2. 在 Settings → Actions → General → Workflow permissions 勾選「Allow GitHub Actions to create and approve pull requests」。
 
-要重跑或請 Claude 繼續修改：把補充需求寫進 issue 內文或留言，再移除並重新貼上 `agent` label。若 PR 尚未合併，會接續同一個 PR。
+要重跑或請 Claude 繼續修改：在有 `agent` label 的 issue 留言，寫上 `@claude` 與要修改的內容（事後編輯補上 `@claude` 也可以）。若 PR 尚未合併，會接續同一個 PR；否則從 `main` 重新開始並另開 PR。移除並重新貼上 `agent` label 也有同樣效果。請留言在 issue，PR 上的留言不會觸發，也不會交給 Claude。
 
 ### 大功能：先討論再實作（`agent-plan` label）
 
 1. 開 issue 後貼上 `agent-plan` label。Claude 只讀程式碼，在 issue 留言提出計畫、驗收方式與需要決定的問題。
 2. 留言並寫上 `@claude` 回覆（事後編輯補上也可以），Claude 會依完整討論更新計畫，可以來回多次。
-3. 確認後貼上 `agent` label，就會依討論結果實作並開 PR。
+3. 確認後貼上 `agent` label，就會依討論結果實作並開 PR。之後的 `@claude` 留言會直接修改 PR，不再更新計畫；要回到規劃階段，請先移除 `agent` label。
 
 只有 repo 擁有者的 label 與留言能觸發；其他人的留言不會交給 Claude。
