@@ -709,7 +709,7 @@ function drawLevelBars() {
       <div class="v">${l.s.n ? l.s.rate.toFixed(1) + "%" : "—"}</div>
       <div class="b" style="height:${l.s.rate * 0.85}%"></div></div>`).join("");
   document.getElementById("lvXlab").innerHTML = lvData.map(l =>
-    `<div><b style="color:var(--text)">${l.label}</b><br>${l.s.w}W - ${l.s.l}L (${l.s.n})</div>`).join("");
+    `<div><b style="color:var(--text)">${l.label}</b></div>`).join("");
 }
 
 // Summary Table
