@@ -813,7 +813,7 @@ function drawPartnerBars() {
       <div class="v">${l.s.n ? l.s.rate.toFixed(1) + "%" : "—"}</div>
       <div class="b" style="height:${l.s.rate * 0.85}%"></div></div>`).join("");
   document.getElementById("ptXlab").innerHTML = ptItems.map(l => l.collapsed
-    ? `<div class="pt-ph"><b style="color:var(--text)">${l.label}</b><br>no match data</div>`
+    ? `<div class="pt-ph"><b style="color:var(--text)">${l.label}</b></div>`
     : `<div><b style="color:var(--text)">${l.label}</b></div>`).join("");
 }
 
