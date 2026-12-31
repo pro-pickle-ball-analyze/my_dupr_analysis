@@ -154,7 +154,10 @@ jobs:
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "feat: resolve issue #${ISSUE_NUMBER}"
+          # [skip ci]：機器人開的 PR 會另外觸發一個等待核准的 pr-review.yml，合併後變成假的 failure；
+          # code review 已由下方的 code-review job 執行。放在內文，合併時請用 merge commit，
+          # squash merge 可能把它帶進 main 而略過 GitHub Pages 部署。
+          git commit -m "feat: resolve issue #${ISSUE_NUMBER}" -m "[skip ci]"
           git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GH_REPO}.git"
           git push --force-with-lease origin "$BRANCH"
 
