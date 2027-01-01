@@ -116,9 +116,9 @@
   .lv-bars .v { font-weight: 700; margin-bottom: 4px; }
   .lv-xlab { display: flex; justify-content: space-around; gap: 20px; padding: 6px 10px 0; }
   .lv-xlab div { flex: 1; max-width: 160px; text-align: center; font-size: 13px; color: var(--muted); }
-  .pt-chart { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-  .pt-chart .lv-bars, .pt-chart .lv-xlab { min-width: 640px; }
-  .pt-chart .lv-bars .col, .pt-chart .lv-xlab div { max-width: 110px; }
+  .pt-chart { overflow: hidden; }
+  .pt-chart .lv-bars .col, .pt-chart .lv-xlab div { max-width: 110px; min-width: 0; }
+  .lv-xlab div { overflow-wrap: anywhere; }
   details.lv { border: 1px solid var(--border); border-radius: 10px; margin-top: 10px; overflow: hidden; }
   details.lv summary { cursor: pointer; padding: 10px 14px; background: var(--panel2); font-weight: 600; line-height: 1.45; }
   details.lv .scroll { max-height: 360px; }
@@ -217,7 +217,11 @@
     .lv-bars .v { font-size: 12.5px; }
     .lv-xlab { gap: 10px; padding: 6px 4px 0; }
     .lv-xlab div { font-size: 11px; line-height: 1.35; }
-    .pt-chart .lv-bars, .pt-chart .lv-xlab { min-width: 600px; }
+    .pt-chart .lv-bars, .pt-chart .lv-xlab { gap: 4px; }
+    .pt-chart .lv-bars .v { font-size: 11px; }
+    .pt-chart .lv-xlab div { font-size: 10px; }
+    .lv-bars .pt-ph, .lv-xlab .pt-ph { flex: 0 0 28px; }
+    .lv-xlab .pt-ph { font-size: 9px; }
     details.lv summary { padding: 11px 12px; font-size: 13.5px; }
     details.lv .match-scroll { padding: 10px; }
     footer { font-size: 11.5px; margin-top: 22px; }
